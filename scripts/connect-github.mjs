@@ -47,8 +47,7 @@ if (capture("gh", ["auth", "status", "--hostname", "github.com"]).status !== 0) 
   ]);
 }
 
-const owner = output("gh", ["api", "user", "--jq", ".login"]);
-const repository = `${owner}/contribfolio`;
+const repository = "kiimyjun/contribfolio";
 const expectedOrigins = [
   `https://github.com/${repository}.git`,
   `https://github.com/${repository}`,
@@ -56,26 +55,7 @@ const expectedOrigins = [
 ];
 const origin = capture("git", ["remote", "get-url", "origin"]);
 if (origin.status === 0 && !expectedOrigins.includes(origin.stdout.trim())) {
-  throw new Error("origin이 현재 계정의 contribfolio 저장소와 다릅니다. 기존 연결을 확인하세요.");
-}
-
-const existing = capture("gh", ["api", `repos/${repository}`]);
-if (existing.status !== 0) {
-  let failure;
-  try {
-    failure = JSON.parse(existing.stdout);
-  } catch {
-    throw new Error(existing.stderr.trim() || "GitHub 저장소 조회 실패");
-  }
-
-  if (String(failure.status) !== "404") {
-    throw new Error(existing.stderr.trim() || "GitHub 저장소 조회 실패");
-  }
-
-  run("gh", [
-    "repo", "create", repository, "--private", "--description",
-    "GitHub achievements estimates and open-source contribution portfolios",
-  ]);
+  throw new Error("origin이 kiimyjun/contribfolio 저장소와 다릅니다. 기존 연결을 확인하세요.");
 }
 
 const remote = JSON.parse(output("gh", [

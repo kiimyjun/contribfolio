@@ -4,12 +4,16 @@
 
 현재는 Phase 2.4 초기 소스입니다. 소개 화면과 `/api/health`, shadcn/ui 기본 컴포넌트 및 서버 전용 Octokit 클라이언트를 준비했습니다. 사용자 검색과 실제 데이터 집계는 후속 단계에서 구현합니다.
 
+관리 저장소: [kiimyjun/contribfolio](https://github.com/kiimyjun/contribfolio)
+
+개발 기준 경로: `/Users/khj/Desktop/contribfolio`
+
 ## 처음 시작하기
 
 Node.js 24와 npm, Git, GitHub CLI가 필요합니다. Node.js 26도 허용하지만 CI와 Vercel은 24를 기준으로 합니다.
 
 ```bash
-cd /Users/khj/Documents/Codex/2026-11-26/new-chat/work/contribfolio
+cd /Users/khj/Desktop/contribfolio
 npm run setup
 ```
 
@@ -18,7 +22,7 @@ npm run setup
 1. 의존성을 설치하고 생성한 package-lock.json만 별도 커밋합니다.
 2. ESLint, TypeScript 검사, 프로덕션 빌드를 실행합니다.
 3. GitHub CLI 인증 상태를 확인합니다. 필요한 경우 브라우저 로그인을 시작합니다.
-4. 로그인된 개인 계정에 `contribfolio` Private 저장소를 만들거나 기존 Private 저장소를 사용합니다.
+4. 지정된 `kiimyjun/contribfolio` 저장소에 접근할 수 있는지와 Private 여부를 확인합니다.
 5. main과 chore/initial-setup 브랜치를 푸시하고 Draft PR을 생성합니다.
 
 기존 origin이 다른 저장소를 가리키거나 대상 저장소가 Public이면 중단합니다. 기존 원격 이력은 강제로 덮어쓰지 않습니다. 앱의 API 토큰을 GitHub CLI에서 가져오거나 파일로 자동 저장하지 않습니다.
@@ -103,4 +107,4 @@ gh pr create --base main
 
 ## 현재 환경에서의 제한
 
-초기 작업 환경에서는 registry.npmjs.org와 api.github.com의 주소 조회가 실패했습니다. 의존성 설치, package-lock.json 생성, 전체 검사, GitHub 인증 확인·저장소 생성·푸시·PR 생성은 아직 완료되지 않았습니다. 네트워크에 연결된 터미널에서 `npm run setup`을 실행한 결과로 최종 확인해야 합니다.
+초기 작업 환경에서는 registry.npmjs.org와 api.github.com의 주소 조회가 실패했습니다. origin은 지정된 저장소 주소로 설정했지만 의존성 설치, package-lock.json 생성, 전체 검사, GitHub 인증·접근 권한 확인, 푸시·PR 생성은 아직 완료되지 않았습니다. 네트워크에 연결된 터미널에서 `npm run setup`을 실행한 결과로 최종 확인해야 합니다.

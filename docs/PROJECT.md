@@ -4,6 +4,10 @@
 
 Phase 2.4: 작업 폴더 확인, 프로젝트 초기화, 개발 환경 설정, Private GitHub 저장소 및 PR 흐름 연결.
 
+개발 기준 경로: `/Users/khj/Desktop/contribfolio`
+
+관리 저장소: https://github.com/kiimyjun/contribfolio
+
 기본 소스 작성과 로컬 Git 초기화를 진행한다. 의존성 설치, lockfile 생성, 전체 검사, GitHub 연결은 실제 실행 결과로 완료 여부를 판단한다.
 
 ## MVP 범위
