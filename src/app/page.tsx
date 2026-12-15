@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { ProfileSearch } from "@/components/profile-search";
 import {
   Card,
   CardContent,
@@ -15,7 +16,7 @@ export default function Home() {
         <Badge variant="secondary">공개 GitHub 데이터</Badge>
       </header>
 
-      <section className="max-w-3xl py-20 sm:py-28">
+      <section className="max-w-3xl pt-14 pb-10 sm:pt-20 sm:pb-12">
         <p className="mb-5 text-sm font-semibold tracking-widest text-primary">
           YOUR OPEN SOURCE FOOTPRINT
         </p>
@@ -31,24 +32,29 @@ export default function Home() {
         </p>
       </section>
 
-      <section aria-label="핵심 기능" className="grid gap-5 md:grid-cols-2">
+      <ProfileSearch />
+
+      <section
+        aria-label="준비 중인 기능"
+        className="mt-12 grid gap-5 md:grid-cols-2"
+      >
         <Card>
           <CardHeader>
-            <Badge className="mb-3 w-fit">Achievements</Badge>
+            <Badge className="mb-3 w-fit">Achievements · 준비 중</Badge>
             <CardTitle>다음 등급까지 얼마나 남았을까?</CardTitle>
             <CardDescription>
               공개 활동을 바탕으로 뱃지의 다음 등급까지 필요한 횟수를 추정해요.
             </CardDescription>
           </CardHeader>
           <CardContent className="text-sm leading-6 text-muted-foreground">
-            GitHub 내부 집계와 차이가 있을 수 있어요. 확인할 수 없는 조건은 별도로
-            표시해요.
+            GitHub 내부 집계와 차이가 있을 수 있어요. 확인할 수 없는 조건은
+            별도로 표시해요.
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
             <Badge variant="secondary" className="mb-3 w-fit">
-              Contributions
+              Contributions · 준비 중
             </Badge>
             <CardTitle>어떤 프로젝트에 기여했을까?</CardTitle>
             <CardDescription>
@@ -66,7 +72,8 @@ export default function Home() {
       </section>
 
       <footer className="mt-auto pt-14 text-sm leading-6 text-muted-foreground">
-        사용자 검색과 활동 분석 기능을 준비하고 있어요.
+        공개 정보만 조회해요. 기여 집계와 Achievements 분석 기능은 준비
+        중이에요.
       </footer>
     </main>
   );

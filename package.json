@@ -7,12 +7,13 @@
     "node": ">=24.0.0 <27"
   },
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
+    "test": "node --conditions=react-server --import ./tests/register.mjs --test tests/*.test.mjs",
     "typecheck": "next typegen && tsc --noEmit",
-    "check": "npm run lint && npm run typecheck && npm run build",
+    "check": "npm run lint && npm test && npm run typecheck && npm run build",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
