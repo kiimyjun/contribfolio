@@ -1,8 +1,8 @@
+import { GitHubApiError } from "../src/lib/server/github/errors.ts";
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import {
   createProfileResponse,
-  GitHubProfileError,
   loadPublicProfile,
 } from "../src/lib/server/github/profile-service.ts";
 
@@ -195,7 +195,7 @@ test("success responses normalize the cache lookup key and avoid browser caching
 
 test("known failures preserve their public error code", async () => {
   const response = await createProfileResponse("github", async () => {
-    throw new GitHubProfileError("ORGANIZATION_NOT_SUPPORTED");
+    throw new GitHubApiError("ORGANIZATION_NOT_SUPPORTED");
   });
   assert.equal(response.status, 422);
   assert.equal(

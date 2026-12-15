@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Building2, Github, LoaderCircle, MapPin, Search } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { ContributionsPanel } from "@/components/contributions-panel";
 import {
   Card,
   CardContent,
@@ -159,7 +160,15 @@ export function ProfileSearch() {
           {state.message}
         </p>
       )}
-      {state.kind === "success" && <ProfileCard profile={state.profile} />}
+      {state.kind === "success" && (
+        <>
+          <ProfileCard profile={state.profile} />
+          <ContributionsPanel
+            key={state.profile.username}
+            username={state.profile.username}
+          />
+        </>
+      )}
     </section>
   );
 }

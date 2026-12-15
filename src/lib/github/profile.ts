@@ -1,3 +1,5 @@
+import type { ApiFailureResponse } from "@/lib/github/api-error";
+
 export type GitHubProfile = {
   username: string;
   name: string | null;
@@ -11,21 +13,5 @@ export type GitHubProfile = {
   fetchedAt: string;
 };
 
-export type ProfileErrorCode =
-  | "INVALID_USERNAME"
-  | "USER_NOT_FOUND"
-  | "ORGANIZATION_NOT_SUPPORTED"
-  | "GITHUB_RATE_LIMITED"
-  | "GITHUB_UNAVAILABLE"
-  | "SERVICE_UNAVAILABLE"
-  | "INTERNAL_ERROR";
-
 export type ProfileApiResponse =
-  | { profile: GitHubProfile }
-  | {
-      error: {
-        code: ProfileErrorCode;
-        message: string;
-        retryAfterSeconds?: number;
-      };
-    };
+  { profile: GitHubProfile } | ApiFailureResponse;
