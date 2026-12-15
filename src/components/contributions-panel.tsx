@@ -4,6 +4,7 @@ import { ExternalLink, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ReadmeExporter } from "@/components/readme-exporter";
 import {
   Card,
   CardContent,
@@ -235,6 +236,7 @@ export function ContributionsPanel({ username }: { username: string }) {
 
       {data && (
         <>
+          <ReadmeExporter username={username} />
           <Card>
             <CardHeader>
               <CardTitle>프로젝트별 집계</CardTitle>
