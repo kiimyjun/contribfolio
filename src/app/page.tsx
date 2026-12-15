@@ -54,15 +54,16 @@ export default function Home() {
         <Card>
           <CardHeader>
             <Badge variant="secondary" className="mb-3 w-fit">
-              Contributions · 준비 중
+              Review · 준비 중
             </Badge>
-            <CardTitle>어떤 프로젝트에 기여했을까?</CardTitle>
+            <CardTitle>코드 리뷰도 함께 살펴봐요</CardTitle>
             <CardDescription>
-              외부 프로젝트별 기여 횟수와 원문으로 연결되는 상세 이력을 모아요.
+              PR·Issue에 이어 외부 프로젝트에서 남긴 리뷰 이력도 모을
+              예정이에요.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            {["PR", "Merged PR", "Issue", "Review"].map((label) => (
+            {["Review"].map((label) => (
               <Badge key={label} variant="outline">
                 {label}
               </Badge>
@@ -72,8 +73,8 @@ export default function Home() {
       </section>
 
       <footer className="mt-auto pt-14 text-sm leading-6 text-muted-foreground">
-        공개 정보만 조회해요. 기여 집계와 Achievements 분석 기능은 준비
-        중이에요.
+        공개 정보만 조회해요. PR·Issue는 수집 범위 내에서 집계하고, Review와
+        Achievements 분석은 준비 중이에요.
       </footer>
     </main>
   );
