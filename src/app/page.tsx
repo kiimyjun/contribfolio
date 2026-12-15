@@ -26,29 +26,29 @@ export default function Home() {
           나만의 포트폴리오로.
         </h1>
         <p className="mt-7 max-w-xl text-lg leading-8 text-muted-foreground">
-          다음 GitHub 뱃지까지의 진행도부터 프로젝트별 PR, Issue, Review까지.
+          프로젝트별 PR·Issue를 살펴보고, 대표 기여를 README 카드로 만드세요.
           <br className="hidden sm:block" />
-          흩어져 있던 기여 이력을 한곳에서 살펴보세요.
+          이미지를 다운로드하고 코드를 복사해 GitHub 프로필에 보여주세요.
         </p>
       </section>
 
       <ProfileSearch />
 
       <section
-        aria-label="준비 중인 기능"
+        aria-label="서비스 기능"
         className="mt-12 grid gap-5 md:grid-cols-2"
       >
         <Card>
           <CardHeader>
-            <Badge className="mb-3 w-fit">Achievements · 준비 중</Badge>
-            <CardTitle>다음 등급까지 얼마나 남았을까?</CardTitle>
+            <Badge className="mb-3 w-fit">README Portfolio</Badge>
+            <CardTitle>내 기여를 프로필에 보여주세요</CardTitle>
             <CardDescription>
-              공개 활동을 바탕으로 뱃지의 다음 등급까지 필요한 횟수를 추정해요.
+              대표 PR을 고르고 제목·설명을 편집해 나만의 기여 카드를 만들어요.
             </CardDescription>
           </CardHeader>
           <CardContent className="text-sm leading-6 text-muted-foreground">
-            GitHub 내부 집계와 차이가 있을 수 있어요. 확인할 수 없는 조건은
-            별도로 표시해요.
+            웹과 같은 남색·민트색 카드 이미지와 원문 링크가 담긴 README 코드를
+            제공해요.
           </CardContent>
         </Card>
         <Card>
@@ -73,8 +73,8 @@ export default function Home() {
       </section>
 
       <footer className="mt-auto pt-14 text-sm leading-6 text-muted-foreground">
-        공개 정보만 조회해요. PR·Issue는 수집 범위 내에서 집계하고, Review와
-        Achievements 분석은 준비 중이에요.
+        공개 정보만 조회해요. PR·Issue는 수집 범위 내에서 집계해요. README
+        카드는 생성 시점의 자료이며, Review 집계는 준비 중이에요.
       </footer>
     </main>
   );

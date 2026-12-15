@@ -25,3 +25,8 @@ export async function getContributionSnapshot(username: string) {
   ]);
   return buildContributionSnapshot(username, prs, issues);
 }
+
+export async function getPublicPrPortfolio(username: string) {
+  await getPublicGitHubProfile(username);
+  return { username, prs: await getCachedCategory(username, "pr") };
+}
