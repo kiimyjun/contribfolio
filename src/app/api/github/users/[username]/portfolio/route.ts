@@ -19,5 +19,6 @@ export async function GET(
       productionHostname: process.env.VERCEL_PROJECT_PRODUCTION_URL,
       requestOrigin: url.origin,
     }),
+    process.env.VERCEL_GIT_COMMIT_SHA,
   );
 }

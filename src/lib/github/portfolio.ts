@@ -18,7 +18,8 @@ export type PortfolioData = {
   issues: ContributionCategory;
 };
 export type PortfolioApiResponse =
-  { portfolio: PortfolioData; siteUrl: string | null } | ApiFailureResponse;
+  | { portfolio: PortfolioData; siteUrl: string | null; actionRef: string }
+  | ApiFailureResponse;
 export type PortfolioSelection = {
   id: string;
   title: string;

@@ -1,0 +1,38 @@
+name: contribfolio cards
+description: Generate repository-grouped SVG cards from selected public GitHub contributions.
+inputs:
+  github-token:
+    description: GitHub token for reading public contribution data.
+    required: true
+    default: ${{ github.token }}
+  username:
+    description: GitHub user whose public contributions appear in the cards.
+    required: true
+    default: ${{ github.repository_owner }}
+  config:
+    description: Card configuration copied from the contribfolio editor.
+    required: true
+  output-directory:
+    description: Directory inside the checked-out repository for generated SVGs.
+    default: profile-contribfolio
+outputs:
+  files:
+    description: JSON array of generated repository-relative paths.
+    value: ${{ steps.generate.outputs.files }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: "24"
+        package-manager-cache: false
+    - id: generate
+      name: Generate contribfolio SVG cards
+      shell: bash
+      env:
+        CONTRIBFOLIO_ACTION_PATH: ${{ github.action_path }}
+        CONTRIBFOLIO_CONFIG: ${{ inputs.config }}
+        CONTRIBFOLIO_OUTPUT_DIRECTORY: ${{ inputs.output-directory }}
+        CONTRIBFOLIO_USERNAME: ${{ inputs.username }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: node "$CONTRIBFOLIO_ACTION_PATH/action/index.mjs"

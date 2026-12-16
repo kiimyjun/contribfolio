@@ -1,8 +1,30 @@
 import Image from "next/image";
 import type { ReadmeDocument } from "@/lib/github/portfolio";
-import { getReadmeFragments } from "@/lib/github/readme-renderer";
+import {
+  getReadmeFragments,
+  renderReadmeSvg,
+  readmeSvgHeight,
+} from "@/lib/github/readme-renderer";
+import type { ReadmeLayout } from "@/lib/github/readme-action";
 
-export function ReadmePreview({ document }: { document: ReadmeDocument }) {
+export function ReadmePreview({
+  document,
+  layout = "linked",
+}: {
+  document: ReadmeDocument;
+  layout?: ReadmeLayout;
+}) {
+  if (layout === "overview")
+    return (
+      <Image
+        src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderReadmeSvg(document))}`}
+        width={928}
+        height={readmeSvgHeight(document)}
+        unoptimized
+        alt={document.heading}
+        className="h-auto w-full rounded-xl"
+      />
+    );
   const fragments = getReadmeFragments(document);
   return (
     <div className="space-y-6 rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-neutral-900 sm:p-6">

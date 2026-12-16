@@ -106,27 +106,50 @@ GitHub 검색 API의 `is:public`, `author`, `-user` 조건으로 PR과 Issue를 
 
 ## README 포트폴리오
 
-사용자를 검색한 뒤 **README 만들기**를 누르면 최신 외부 PR 최대 200건에서 대표 PR을 최대 6개 고를 수 있습니다. 병합된 PR을 최대 3개 기본 선택하며, 병합된 PR이 없으면 다른 상태의 PR을 선택합니다. 검색·병합 필터, 저장소와 항목 순서 변경, 표시 제목·설명 편집을 지원합니다.
+사용자를 검색한 뒤 **README 만들기**에서 대표 PR 최대 6개와 관련 Issue 최대 6개를 선택합니다. 같은 저장소의 기여를 묶고 저장소 이름만 표시합니다. 제목·설명·표시 순서를 편집할 수 있으며, 병합된 PR은 GitHub 공식 Octicons의 보라색 `git-merge` 아이콘으로 표시합니다. 아이콘 라이선스는 `THIRD_PARTY_NOTICES.md`에 포함합니다.
 
-같은 저장소의 PR은 하나의 그룹으로 묶고, 저장소 소유자는 표시하지 않습니다. 이름이 같아도 소유자가 다른 저장소는 별도로 구분합니다. 저장소별로 함께 보여줄 Issue를 최대 6개까지 선택할 수 있습니다. 수집한 내 Issue 목록에서 고르거나 같은 저장소의 공개 Issue URL로 다른 작성자의 Issue도 추가할 수 있습니다. Issue는 사용자가 관련성을 확인해 선택하며 자동으로 연결 관계를 판정하지 않습니다. 카드에서는 `Related Issue`로 표시해 작성한 PR과 참고한 Issue를 구분합니다. 저장소에서 마지막 PR을 해제하면 그 저장소의 Issue 선택도 해제됩니다.
+카드 이미지는 **사용자 프로필 저장소의 GitHub Actions**가 생성하고 커밋합니다. README는 저장소 안의 SVG 파일을 불러오므로 이미지를 다운로드하거나 직접 업로드하지 않습니다. 카드 표시와 갱신에 Vercel 카드 API를 사용하지 않습니다.
 
-웹은 무채색 테마를 사용하고 README 카드는 밝은 무채색으로 렌더링합니다. 병합된 PR은 GitHub 공식 Octicons의 `git-merge` SVG 원본과 보라색 `Merged` 텍스트로 구분합니다. 웹의 상태 표시와 서버 카드가 같은 아이콘 데이터를 사용하며, 미리보기에도 서버와 같은 SVG 렌더러를 사용합니다. Open·Closed·병합 여부 미확인은 별도로 표시하며 닫힌 PR을 병합된 것으로 간주하지 않습니다. 프로젝트·PR·Issue·병합 수는 선택한 항목만 집계합니다. 아이콘 라이선스는 `THIRD_PARTY_NOTICES.md`에 포함합니다.
+1. `username/username` 프로필 저장소를 준비합니다.
+2. 웹에서 표시할 PR·Issue와 제목·설명을 선택합니다.
+3. **Actions 코드 복사**를 누르고 프로필 저장소의 `.github/workflows/contribfolio.yml`에 붙여 넣어 저장합니다.
+4. 프로필 저장소의 **Actions → Update contribfolio cards → Run workflow**를 처음 한 번 실행합니다.
+5. 실행이 완료되면 **README 코드 복사**로 복사한 코드를 루트 `README.md`에 붙여 넣습니다. 코드 블록으로 감싸지 않습니다.
 
-1. 대표 PR과 함께 보여줄 Issue를 고르고 표시 내용·순서를 편집합니다.
-2. **README 코드 복사**를 누릅니다.
-3. 공개 프로필 저장소 `{username}/{username}`의 루트 `README.md` 편집 화면에 그대로 붙여 넣습니다. 코드 블록으로 감싸지 않고 GitHub의 Preview에서 카드가 표시되는지 확인합니다.
+워크플로는 매일 18:17 UTC에 실행되도록 설정됩니다. GitHub 일정 실행은 지연될 수 있으며 기본 브랜치에 등록된 워크플로를 사용합니다. 설정한 PR의 병합 상태와 관련 Issue 상태를 다시 조회하고 이미지를 갱신합니다. 표시할 기여나 설명을 바꾸면 웹에서 Actions 코드를 다시 복사해 워크플로를 교체합니다.
 
-이미지 다운로드나 업로드는 필요하지 않습니다. 복사한 코드의 `img src`는 TypeScript 서버의 공개 카드 API를 가리킵니다. API는 `image/svg+xml`과 `Content-Disposition: inline`으로 SVG를 반환합니다. 저장소 헤더와 각 PR·Issue를 개별 SVG 이미지로 삽입하고 각각 링크로 감싸므로, 저장소 헤더를 누르면 저장소로, 각 행을 누르면 해당 원문으로 바로 이동합니다. 긴 내용은 이미지에서 줄여 표시하고 전체 편집 내용과 원문 링크를 펼침 영역에도 제공합니다.
+### 이미지 삽입 방식
 
-카드를 GitHub에서 표시하려면 앱을 **공개 HTTPS 주소로 배포**해야 합니다. 공유 주소는 `NEXT_PUBLIC_SITE_URL`, Vercel의 `VERCEL_PROJECT_PRODUCTION_URL`, 현재 공개 HTTPS 주소 순으로 결정하며 사용자에게 자동으로 제공합니다. Vercel 미리보기에서도 정식 서비스 주소를 우선 사용합니다. 주소 변경은 **카드 서비스 주소 설정**에서 가능하며, 로컬에서는 실제 공개 HTTPS 배포 주소를 입력해야 합니다. localhost·IP 주소·HTTP 주소는 공유 코드에 사용할 수 없습니다. 배포 주소의 GitHub 이미지 요청은 로그인 없이 접근 가능해야 합니다.
+**카드별 원문 링크**를 선택하면 저장소·PR·Issue별 이미지가 각각 원문 링크로 감싸집니다. 이름이 같은 저장소도 소유자가 다르면 별도 파일로 저장됩니다. 관련 Issue는 직접 선택한 항목이며 자동으로 PR 연결 관계를 판정하지 않습니다. 마지막 PR을 해제하면 해당 저장소의 Issue 선택도 해제됩니다.
 
-선택과 편집 내용은 버전이 있는 공유 URL에 포함되며 DB에 저장하지 않습니다. URL 길이를 제한하기 위해 설정 토큰은 최대 6,000자로 제한하고, 초과하면 항목 수나 설명 길이를 줄이도록 안내합니다. 코드를 가진 누구나 선택·편집 내용을 읽을 수 있으므로 공개할 내용만 입력합니다. 편집 내용은 현재 화면에만 유지되며 사용자 README를 직접 수정하지 않습니다.
+**전체 이미지 한 장**을 선택하면 다음 한 줄로 포트폴리오 전체를 표시합니다. 개별 PR·Issue를 클릭해 이동하려면 카드별 원문 링크 방식을 선택합니다.
 
-카드는 요청 시 공개 데이터를 다시 확인하며 서버 캐시와 이미지 응답 캐시는 각각 300초입니다. GitHub의 이미지 캐시로 변경 반영이 추가 지연될 수 있습니다. 최신 200건에서 벗어난 선택 PR은 작성자·공개 저장소 여부를 검증해 개별 조회하므로 기존 링크를 유지할 수 있습니다. 삭제되거나 비공개가 된 기여는 캐시 만료 후 더 이상 표시하지 않습니다.
+```md
+![Open Source Contributions](./profile-contribfolio/contributions.svg)
+```
+
+생성 파일은 다음과 같습니다.
+
+- `profile-contribfolio/contributions.svg`: 포트폴리오 전체 이미지
+- `profile-contribfolio/{owner}/{repo}/repository.svg`: 저장소 헤더
+- `profile-contribfolio/{owner}/{repo}/pr-{number}.svg`: 선택한 PR 카드
+- `profile-contribfolio/{owner}/{repo}/issue-{number}.svg`: 선택한 관련 Issue 카드
+
+### Actions 인증과 실행
+
+기본 설정은 GitHub가 워크플로마다 자동 발급하는 `${{ secrets.GITHUB_TOKEN }}`을 사용합니다. 공개 기여만 지원하며 사용자가 개인 토큰을 따로 발급할 필요 없습니다. `contents: write`는 생성된 이미지를 프로필 저장소에 커밋하기 위해 사용합니다. 커밋 단계는 `profile-contribfolio/`만 스테이징합니다. 브랜치 보호 규칙이나 조직 정책으로 자동 커밋이 제한되는 저장소는 별도 정책에 맞게 설정해야 합니다.
+
+공개 저장소 여부와 PR 작성자를 확인한 뒤 선택한 PR·Issue를 직접 조회합니다. 삭제되거나 비공개가 된 항목은 워크플로를 실패시키며 해당 실행에서 이미지를 커밋하지 않습니다. 이전에 커밋된 이미지는 그대로 남아 있으므로 공개할 기여만 선택합니다. 선택한 항목만 집계하며 전체 생애 기여 수를 의미하지 않습니다.
+
+Action은 Node.js 24와 기본 제공 모듈만 사용합니다. 사용자 저장소에서 npm 설치나 Next.js 서버 실행은 필요 없습니다. 웹에서 생성한 워크플로는 배포된 코드의 커밋 SHA에 고정됩니다. 로컬 편집기는 `actions-v1` 참조를 사용합니다.
+
+### 기존 서버 카드와의 호환
+
+기존 공개 SVG 카드 API와 URL은 유지합니다. 이전 README 코드가 서버 이미지를 사용하던 동작은 유지되며, 새로 복사하는 기본 코드는 GitHub Actions와 저장소 이미지 경로를 사용합니다. `NEXT_PUBLIC_SITE_URL`은 기존 서버 카드 주소에만 사용됩니다.
 
 ### 포트폴리오 API
 
-- `GET /api/github/users/{username}/portfolio`: `{ "portfolio": { "username": "...", "prs": { "items": [], "coverage": {} }, "issues": { "items": [], "coverage": {} } }, "siteUrl": "https://public-service.example" }` 형태로 선택 자료와 공개 카드 주소를 반환합니다. 공개 주소를 결정하지 못한 로컬 환경에서는 `siteUrl`이 `null`입니다. 기존 유형별 캐시를 재사용하며 쿼리는 지원하지 않습니다. PR 조회 실패는 오류 응답, Issue 조회 실패는 `unavailable`로 표시합니다.
+- `GET /api/github/users/{username}/portfolio`: `{ "portfolio": { "username": "...", "prs": { "items": [], "coverage": {} }, "issues": { "items": [], "coverage": {} } }, "siteUrl": "https://public-service.example", "actionRef": "commit-sha" }` 형태로 선택 자료와 공개 카드 주소를 반환합니다. 공개 주소를 결정하지 못한 로컬 환경에서는 `siteUrl`이 `null`입니다. 기존 유형별 캐시를 재사용하며 쿼리는 지원하지 않습니다. PR 조회 실패는 오류 응답, Issue 조회 실패는 `unavailable`로 표시합니다.
 - `GET /api/github/users/{username}/portfolio/issue?repository=owner/repo&number=123`: 공개 저장소 여부를 먼저 확인한 후 Issue의 공개 필드만 반환합니다. PR 번호를 Issue로 추가하거나 비공개·내부 저장소를 조회할 수 없습니다. 확인할 수 없으면 `404 ISSUE_NOT_FOUND`를 반환합니다.
 - `GET /api/github/users/{username}/card?config=...&part=repository&repository=owner/repo`: 저장소 헤더 SVG를 반환합니다.
 - `GET /api/github/users/{username}/card?config=...&part=entry&entry=...`: 개별 PR·Issue SVG를 반환합니다. 설정·대상·공개 소스·작성자를 검증하며, 잘못된 요청은 `400 INVALID_QUERY`, 확인할 수 없는 PR은 `404 CONTRIBUTION_NOT_FOUND`를 반환합니다. 사용자 토큰은 공유 코드에 포함하지 않습니다.

@@ -246,6 +246,18 @@ export function renderReadmeMarkdown(
   baseUrl: string,
   token: string,
 ) {
+  return renderReadmeWithImages(
+    document,
+    (fragment) => cardImageUrl(baseUrl, document.username, token, fragment),
+    "Cards update through contribfolio. GitHub image caching may delay changes.",
+  );
+}
+
+export function renderReadmeWithImages(
+  document: ReadmeDocument,
+  imageUrl: (fragment: CardFragment) => string,
+  footer: string,
+) {
   const fragments = getReadmeFragments(document);
   const output = [
     `## ${markdownText(document.heading)}`,
@@ -260,7 +272,7 @@ export function renderReadmeMarkdown(
         fragment.repository.toLowerCase() === group.repository.toLowerCase(),
     )) {
       output.push(
-        `  <a href="${escapeXml(fragment.targetUrl)}"><img src="${escapeXml(cardImageUrl(baseUrl, document.username, token, fragment))}" alt="${escapeXml(fragment.alt)}" width="880" /></a><br />`,
+        `  <a href="${escapeXml(fragment.targetUrl)}"><img src="${escapeXml(imageUrl(fragment))}" alt="${escapeXml(fragment.alt)}" width="880" /></a><br />`,
       );
     }
     output.push("</p>", "");
@@ -280,12 +292,7 @@ export function renderReadmeMarkdown(
     }
     output.push("");
   }
-  output.push(
-    "</details>",
-    "",
-    "<sub>Cards update through contribfolio. GitHub image caching may delay changes.</sub>",
-    "",
-  );
+  output.push("</details>", "", `<sub>${escapeXml(footer)}</sub>`, "");
   return output.join("\n");
 }
 
