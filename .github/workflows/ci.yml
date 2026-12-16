@@ -39,5 +39,5 @@ jobs:
       - name: Check generated SVG files
         run: |
           test -s profile-contribfolio/contributions.svg
-          test -s profile-contribfolio/jamesondh/chimera-vocal-synth/repository.svg
-          test -s profile-contribfolio/jamesondh/chimera-vocal-synth/pr-237.svg
+          test -s profile-contribfolio/jamesondh/chimera-vocal-synth/card.svg
+          grep -q 'data-status="Merged"' profile-contribfolio/jamesondh/chimera-vocal-synth/card.svg
