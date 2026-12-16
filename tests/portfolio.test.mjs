@@ -172,7 +172,7 @@ test("shows purple merge icons only for verified merged PRs and preserves other 
   const merged = load(fragments.find((item) => item.entry === pr(1).id).svg, {
     xml: true,
   });
-  assert.equal(merged('g[data-status="Merged"]').attr("stroke"), "#8250df");
+  assert.equal(merged('g[data-status="Merged"]').attr("fill"), "#8250df");
   assert.match(merged("text").text(), /Merged/);
   for (const item of fragments.filter(
     (item) => item.entry && item.entry !== pr(1).id,

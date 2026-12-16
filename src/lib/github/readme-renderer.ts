@@ -1,6 +1,6 @@
 import { publicSiteOrigin } from "@/lib/github/readme-config";
+import { contributionOcticon } from "@/lib/github/octicons";
 import {
-  readmeFilename,
   repositoryName,
   type ReadmeDocument,
   type ReadmeEntry,
@@ -98,17 +98,9 @@ export function contributionStatus(
 }
 
 function icon(entry: ReadmeEntry, x: number, y: number) {
-  const shape =
-    entry.kind === "issue"
-      ? entry.status === "closed"
-        ? '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'
-        : '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1"/>'
-      : entry.merged === true
-        ? '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>'
-        : entry.status === "closed"
-          ? '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M6 9v6m8-12 7 7m0-7-7 7"/>'
-          : '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v12m9-18-3 3 3 3m-3-3h4a2 2 0 0 1 2 2v7"/>';
-  return `<g transform="translate(${x} ${y})" fill="none" stroke="${entry.kind === "pr" && entry.merged === true ? purple : muted}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" data-status="${contributionStatus(entry)}">${shape}</g>`;
+  const asset = contributionOcticon(entry);
+  const shape = asset.paths.map((path) => `<path d="${path}"/>`).join("");
+  return `<g transform="translate(${x} ${y}) scale(1.5)" fill="${entry.kind === "pr" && entry.merged === true ? purple : muted}" data-octicon="${asset.name}" data-status="${contributionStatus(entry)}">${shape}</g>`;
 }
 
 function frame(height: number, body: string, title: string) {
@@ -297,7 +289,4 @@ export function renderReadmeMarkdown(
   return output.join("\n");
 }
 
-export function previewFilename(username: string) {
-  return readmeFilename(username);
-}
 export { repositoryName };

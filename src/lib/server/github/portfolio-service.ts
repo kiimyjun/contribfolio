@@ -1,5 +1,6 @@
 import "server-only";
 import type { PortfolioData } from "@/lib/github/portfolio";
+import { publicSiteOrigin } from "@/lib/github/readme-config";
 import { normalizeGitHubUsername } from "@/lib/github/username";
 import {
   createErrorResponse,
@@ -10,6 +11,7 @@ export async function createPortfolioResponse(
   input: string,
   params: URLSearchParams,
   lookup: (username: string) => Promise<PortfolioData>,
+  siteUrl: string | null = null,
 ) {
   try {
     const username = normalizeGitHubUsername(input);
@@ -17,7 +19,7 @@ export async function createPortfolioResponse(
     if (params.size > 0) throw new GitHubApiError("INVALID_QUERY");
     const portfolio = await lookup(username);
     return Response.json(
-      { portfolio },
+      { portfolio, siteUrl: publicSiteOrigin(siteUrl ?? "") },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {

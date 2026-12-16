@@ -84,7 +84,10 @@ export function ReadmeExporter({ username }: { username: string }) {
         setState({
           kind: "ready",
           data: payload.portfolio,
-          site: process.env.NEXT_PUBLIC_SITE_URL || window.location.origin,
+          site:
+            payload.siteUrl ||
+            process.env.NEXT_PUBLIC_SITE_URL ||
+            window.location.origin,
         });
       else throw new Error();
     } catch {
@@ -577,7 +580,7 @@ function PortfolioEditor({
 
           <div className="space-y-4">
             <h3 className="text-lg font-semibold">
-              3. 클릭 가능한 카드 미리보기
+              3. README 카드 이미지 미리보기
             </h3>
             {document && <ReadmePreview document={document} />}
             <p className="text-sm leading-6 text-muted-foreground">
@@ -588,28 +591,43 @@ function PortfolioEditor({
 
           <div className="space-y-4">
             <h3 className="text-lg font-semibold">4. README 코드 복사</h3>
-            <label
-              htmlFor={`${prefix}-site`}
-              className="block space-y-2 text-sm font-medium"
-            >
-              <span>공개 서비스 주소</span>
-              <input
-                id={`${prefix}-site`}
-                type="url"
-                value={site}
-                onChange={(event) => {
-                  setSite(event.target.value);
-                  setCopyState("idle");
-                }}
-                placeholder="https://배포한-서비스-주소"
-                aria-invalid={!publicSiteOrigin(site)}
-                className={inputStyle}
-              />
-            </label>
             <p className="text-sm leading-6 text-muted-foreground">
-              배포한 사이트에서는 주소가 자동으로 채워져요. 로컬에서 만드는 경우
-              GitHub가 접근할 수 있는 공개 HTTPS 배포 주소를 입력해주세요.
+              아래 코드를 README.md 편집 화면에 그대로 붙여 넣으면 카드 이미지가
+              표시돼요. 이미지를 다운로드하거나 저장소에 올릴 필요 없어요.
             </p>
+            <details
+              open={!publicSiteOrigin(site)}
+              className="rounded-lg border p-4 text-sm"
+            >
+              <summary className="cursor-pointer font-medium">
+                카드 서비스 주소 설정
+              </summary>
+              <div className="mt-4 space-y-3">
+                <label
+                  htmlFor={`${prefix}-site`}
+                  className="block space-y-2 font-medium"
+                >
+                  <span>공개 서비스 주소</span>
+                  <input
+                    id={`${prefix}-site`}
+                    type="url"
+                    value={site}
+                    onChange={(event) => {
+                      setSite(event.target.value);
+                      setCopyState("idle");
+                    }}
+                    placeholder="https://배포한-서비스-주소"
+                    aria-invalid={!publicSiteOrigin(site)}
+                    className={inputStyle}
+                  />
+                </label>
+                <p className="leading-6 text-muted-foreground">
+                  배포된 서비스에서는 주소를 자동으로 사용해요. 로컬에서 만드는
+                  경우 GitHub가 접근할 수 있는 공개 HTTPS 배포 주소를
+                  입력해주세요.
+                </p>
+              </div>
+            </details>
             {codeError && (
               <p role="status" className="text-sm text-muted-foreground">
                 {codeError}
@@ -649,9 +667,10 @@ function PortfolioEditor({
               <code>
                 {data.username}/{data.username}
               </code>
-              의 <code>README.md</code>에 붙여 넣으면 돼요. 파일 업로드는 필요
-              없어요. 선택과 편집 내용은 공유 URL에 포함되며, GitHub 이미지
-              캐시로 상태 반영이 늦어질 수 있어요.
+              의 <code>README.md</code>에 붙여 넣은 뒤 GitHub의 Preview에서
+              카드를 확인하세요. 코드를 코드 블록으로 감싸지 마세요. 카드
+              이미지는 서버에서 제공하며, GitHub 이미지 캐시로 상태 반영이
+              늦어질 수 있어요.
             </p>
           </div>
         </>

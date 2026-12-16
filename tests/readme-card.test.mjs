@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
+import { readFileSync } from "node:fs";
 import { load } from "cheerio";
 import {
   decodeReadmeConfig,
   encodeReadmeConfig,
   publicSiteOrigin,
+  resolveReadmeSiteOrigin,
   README_CONFIG_LIMIT,
 } from "../src/lib/github/readme-config.ts";
-import { selectionFor } from "../src/lib/github/portfolio.ts";
+import {
+  createReadmeDocument,
+  selectionFor,
+} from "../src/lib/github/portfolio.ts";
+import {
+  getReadmeFragments,
+  renderReadmeMarkdown,
+} from "../src/lib/github/readme-renderer.ts";
 import { createReadmeCardResponse } from "../src/lib/server/github/readme-card-service.ts";
 import { GitHubApiError } from "../src/lib/server/github/errors.ts";
 import { pr, issue, portfolio } from "./portfolio-fixtures.mjs";
@@ -141,8 +150,116 @@ test("returns standalone SVG and safe cache headers matching the selected source
   assert.match(response.headers.get("content-security-policy"), /sandbox/);
   const $ = load(await response.text(), { xml: true });
   assert.equal($("svg").length, 1);
-  assert.equal($('g[data-status="Merged"]').attr("stroke"), "#8250df");
+  assert.equal($('g[data-status="Merged"]').attr("fill"), "#8250df");
+  assert.equal(response.headers.get("content-disposition"), "inline");
   assert.equal($("script,image,foreignObject,a").length, 0);
+});
+
+test("merged cards use the exact official GitHub Octicon without a replacement stroke drawing", async () => {
+  const reference = load(
+    readFileSync(
+      new URL("./fixtures/git-merge-16.svg", import.meta.url),
+      "utf8",
+    ),
+    { xml: true },
+  );
+  const response = await createReadmeCardResponse(
+    "kiimyjun",
+    params(),
+    async () => portfolio(),
+    unavailable,
+    unavailable,
+  );
+  assert.equal(response.status, 200);
+  const $ = load(await response.text(), { xml: true });
+  const icon = $('g[data-octicon="git-merge"]');
+  assert.equal(icon.length, 1);
+  assert.deepEqual(
+    icon
+      .find("path")
+      .map((_, element) => $(element).attr("d"))
+      .get(),
+    reference("path")
+      .map((_, element) => reference(element).attr("d"))
+      .get(),
+  );
+  assert.equal(icon.attr("fill"), "#8250df");
+  assert.equal(icon.attr("stroke"), undefined);
+  assert.equal(icon.find("circle").length, 0);
+});
+
+test("copied README code embeds the same card images as the preview through public URLs without downloading assets", async () => {
+  const data = portfolio(
+    [
+      pr(1),
+      pr(2, { merged: false, status: "open" }),
+      pr(3, { repository: "another/project" }),
+    ],
+    [issue(101)],
+  );
+  const selections = [...data.prs.items, ...data.issues.items].map(
+    selectionFor,
+  );
+  selections[0].description = "한글과 영어 & 설명";
+  const heading = "My Open Source Contributions";
+  const document = createReadmeDocument(data, selections, heading);
+  const config = encodeReadmeConfig({ heading, selections });
+  const fragments = getReadmeFragments(document);
+  const $ = load(
+    renderReadmeMarkdown(document, "https://contribfolio.example", config),
+  );
+  const images = $("a > img").toArray();
+  assert.equal(images.length, fragments.length);
+  assert.equal($("a[download],script,svg").length, 0);
+  for (const [index, element] of images.entries()) {
+    const image = $(element);
+    const url = new URL(image.attr("src"));
+    assert.equal(url.origin, "https://contribfolio.example");
+    assert.equal(url.pathname, "/api/github/users/kiimyjun/card");
+    assert.equal(image.parent().attr("href"), fragments[index].targetUrl);
+    const response = await createReadmeCardResponse(
+      "kiimyjun",
+      url.searchParams,
+      async () => data,
+      unavailable,
+      unavailable,
+    );
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /image\/svg\+xml/);
+    assert.equal(response.headers.get("content-disposition"), "inline");
+    assert.equal(await response.text(), fragments[index].svg);
+  }
+});
+
+test("share URLs prefer the configured or Vercel production domain over a preview deployment", () => {
+  const requestOrigin = "https://contribfolio-preview.example";
+  assert.equal(
+    resolveReadmeSiteOrigin({
+      configuredUrl: "https://contribfolio.example",
+      productionHostname: "contribfolio.vercel.app",
+      requestOrigin,
+    }),
+    "https://contribfolio.example",
+  );
+  assert.equal(
+    resolveReadmeSiteOrigin({
+      productionHostname: "contribfolio.vercel.app",
+      requestOrigin,
+    }),
+    "https://contribfolio.vercel.app",
+  );
+  assert.equal(resolveReadmeSiteOrigin({ requestOrigin }), requestOrigin);
+  assert.equal(
+    resolveReadmeSiteOrigin({ requestOrigin: "http://localhost:3000" }),
+    null,
+  );
+  assert.equal(
+    resolveReadmeSiteOrigin({
+      configuredUrl: "https://user:password@invalid.example",
+      productionHostname: "contribfolio.vercel.app",
+    }),
+    "https://contribfolio.vercel.app",
+  );
 });
 
 test("repository headers show grouped selected counts while omitting owner display", async () => {

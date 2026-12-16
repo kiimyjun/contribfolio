@@ -121,3 +121,21 @@ export function publicSiteOrigin(value: string) {
     return null;
   }
 }
+
+export function resolveReadmeSiteOrigin({
+  configuredUrl,
+  productionHostname,
+  requestOrigin,
+}: {
+  configuredUrl?: string;
+  productionHostname?: string;
+  requestOrigin?: string;
+}) {
+  return (
+    publicSiteOrigin(configuredUrl ?? "") ??
+    publicSiteOrigin(
+      productionHostname ? `https://${productionHostname.trim()}` : "",
+    ) ??
+    publicSiteOrigin(requestOrigin ?? "")
+  );
+}
