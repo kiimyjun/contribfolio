@@ -1,13 +1,7 @@
 import type { ReadmeDocument } from "@/lib/github/portfolio";
-import {
-  parseContributionId,
-  REPOSITORY_PATTERN,
-} from "@/lib/github/portfolio";
+import { REPOSITORY_PATTERN } from "@/lib/github/portfolio";
 import { encodeReadmeConfig } from "@/lib/github/readme-config";
-import {
-  renderReadmeWithImages,
-  type CardFragment,
-} from "@/lib/github/readme-renderer";
+import { renderGroupedReadme } from "@/lib/github/readme-renderer";
 
 export const ACTION_CONFIG_LIMIT = 24000;
 export const ACTION_OUTPUT_DIRECTORY = "profile-contribfolio";
@@ -21,23 +15,15 @@ export function normalizeActionRef(ref: string | undefined) {
     : DEFAULT_ACTION_REF;
 }
 
-export function cardArtifactPath(
-  fragment: Pick<CardFragment, "part" | "repository" | "entry">,
-) {
-  const repository = fragment.repository.toLowerCase();
+/** Where the Action stores a repository's card inside the output directory. */
+export function repositoryCardPath(repository: string) {
+  const normalized = repository.toLowerCase();
   if (
-    !REPOSITORY_PATTERN.test(repository) ||
-    repository.split("/").some((part) => part === "." || part === "..")
+    !REPOSITORY_PATTERN.test(normalized) ||
+    normalized.split("/").some((part) => part === "." || part === "..")
   )
     throw new Error("Invalid repository image path");
-  const filename =
-    fragment.part === "repository"
-      ? "repository.svg"
-      : (() => {
-          const entry = parseContributionId(fragment.entry!);
-          return `${entry.kind}-${entry.number}.svg`;
-        })();
-  return `${repository}/${filename}`;
+  return `${normalized}/card.svg`;
 }
 
 export function renderActionReadme(
@@ -46,9 +32,10 @@ export function renderActionReadme(
 ) {
   if (layout === "overview")
     return `![Open Source Contributions](./${ACTION_OUTPUT_DIRECTORY}/contributions.svg)\n`;
-  return renderReadmeWithImages(
+  return renderGroupedReadme(
     document,
-    (fragment) => `./${ACTION_OUTPUT_DIRECTORY}/${cardArtifactPath(fragment)}`,
+    (card) =>
+      `./${ACTION_OUTPUT_DIRECTORY}/${repositoryCardPath(card.repository)}`,
     "Cards update daily with GitHub Actions.",
   );
 }

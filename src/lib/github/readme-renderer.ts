@@ -213,8 +213,8 @@ function pill(label: string, tone: ContributionTone, right: number, y: number) {
 
 type FragmentBody = { body: string; height: number; title: string };
 
-function repositoryBody(group: ReadmeGroup): FragmentBody {
-  const height = 68;
+/** "2 PRs · 1 merged · 1 related issue", with the numbers emphasized. */
+function groupStats(group: ReadmeGroup) {
   const unknown = group.prs.some((item) => item.merged === null);
   const merged = group.prs.filter((item) => item.merged === true).length;
   const stats: [string, string][] = [
@@ -227,26 +227,35 @@ function repositoryBody(group: ReadmeGroup): FragmentBody {
       String(group.issues.length),
       group.issues.length === 1 ? "related issue" : "related issues",
     ]);
-  const statsText = stats
-    .map(([value, label]) => `${value} ${label}`)
-    .join(" · ");
-  const statsMarkup = stats
-    .map(
-      ([value, label], index) =>
-        `${index ? " · " : ""}<tspan ${paint({ fill: "fg" })} font-weight="600">${escapeXml(value)}</tspan> ${escapeXml(label)}`,
-    )
+  return {
+    text: stats.map(([value, label]) => `${value} ${label}`).join(" · "),
+    markup: stats
+      .map(
+        ([value, label], index) =>
+          `${index ? " · " : ""}<tspan ${paint({ fill: "fg" })} font-weight="600">${escapeXml(value)}</tspan> ${escapeXml(label)}`,
+      )
+      .join(""),
+  };
+}
+
+function repositoryIcon(x: number, y: number) {
+  const icon = repositoryOcticon.paths
+    .map((path) => `<path d="${path}"/>`)
     .join("");
+  return `<g transform="translate(${x} ${y})" ${paint({ fill: "mt" })} data-octicon="${repositoryOcticon.name}">${icon}</g>`;
+}
+
+function repositoryBody(group: ReadmeGroup): FragmentBody {
+  const height = 68;
+  const { text: statsText, markup: statsMarkup } = groupStats(group);
   const right = README_CARD_WIDTH - 24;
   const nameUnits = Math.floor(
     (right - measure(statsText) * 6.8 - 24 - 70) / 9.4,
   );
-  const icon = repositoryOcticon.paths
-    .map((path) => `<path d="${path}"/>`)
-    .join("");
   const body =
     tile(README_CARD_WIDTH, height) +
     `<rect x="18" y="16" width="36" height="36" rx="9" class="cv ln" fill="${palette.light.cv}" stroke="${palette.light.ln}"/>` +
-    `<g transform="translate(28 26)" ${paint({ fill: "mt" })} data-octicon="${repositoryOcticon.name}">${icon}</g>` +
+    repositoryIcon(28, 26) +
     text(70, 40, lines(group.name, Math.max(nameUnits, 16))[0], {
       size: 17,
       weight: 600,
@@ -333,16 +342,134 @@ export function getReadmeFragments(
   }));
 }
 
+/** One card per repository: a header row, then one compact line per PR or issue. */
+export type RepositoryCard = {
+  key: string;
+  repository: string;
+  name: string;
+  targetUrl: string;
+  alt: string;
+  svg: string;
+  height: number;
+};
+
+const CARD_HEADER = 52;
+const CARD_ROW = 40;
+const CARD_ROW_WITH_DESCRIPTION = 58;
+const CARD_INSET = 16;
+
+/** The author's pull requests in a repository, the target of its card. */
+export function repositoryContributionsUrl(
+  repository: string,
+  username: string,
+) {
+  return `https://github.com/${repository}/pulls?q=${encodeURIComponent(`is:pr author:${username}`)}`;
+}
+
+function compactRow(entry: ReadmeEntry, y: number) {
+  const status = contributionStatus(entry);
+  const tone = contributionTone(entry);
+  const asset = contributionOcticon(entry);
+  const right = README_CARD_WIDTH - CARD_INSET;
+  const left = 54;
+  const badge = Math.ceil(measure(status) * 6) + 20;
+  const badgeX = right - badge;
+  const number = `#${entry.number}`;
+  const numberRight = badgeX - 10;
+  const titleRight = numberRight - measure(number) * 7 - 14;
+  const cy = y + 20;
+  const shape = asset.paths.map((path) => `<path d="${path}"/>`).join("");
+  return (
+    (y > CARD_HEADER
+      ? `<line x1="${left}" y1="${y + 0.5}" x2="${right}" y2="${y + 0.5}" class="ln" stroke="${palette.light.ln}"/>`
+      : "") +
+    `<circle cx="30" cy="${cy}" r="12" ${paint({ tone })} fill-opacity="0.12"/>` +
+    `<g transform="translate(23 ${cy - 7}) scale(0.875)" ${paint({ tone })} data-octicon="${asset.name}" data-status="${status}">${shape}</g>` +
+    text(
+      left,
+      y + 25,
+      lines(entry.title, Math.floor((titleRight - left) / 6.9))[0],
+      { size: 14, weight: 600 },
+    ) +
+    (entry.description
+      ? text(
+          left,
+          y + 43,
+          lines(entry.description, Math.floor((right - left) / 6.2))[0],
+          { size: 12, fill: "mt" },
+        )
+      : "") +
+    text(numberRight, y + 25, number, { size: 12, fill: "mt", anchor: "end" }) +
+    `<rect x="${badgeX}" y="${y + 10}" width="${badge}" height="20" rx="10" ${paint({ tone })} fill-opacity="0.12"/>` +
+    text(badgeX + badge / 2, y + 24, status, {
+      size: 11,
+      weight: 600,
+      tone,
+      anchor: "middle",
+    })
+  );
+}
+
+function groupedBody(group: ReadmeGroup): FragmentBody {
+  const stats = groupStats(group);
+  const right = README_CARD_WIDTH - CARD_INSET;
+  let y = CARD_HEADER;
+  const rows = [...group.prs, ...group.issues]
+    .map((entry) => {
+      const row = compactRow(entry, y);
+      y += entry.description ? CARD_ROW_WITH_DESCRIPTION : CARD_ROW;
+      return row;
+    })
+    .join("");
+  const height = y + 4;
+  const nameUnits = Math.floor(
+    (right - measure(stats.text) * 6.4 - 20 - 54) / 8.5,
+  );
+  const body =
+    tile(README_CARD_WIDTH, height) +
+    `<rect x="16" y="12" width="28" height="28" rx="7" class="cv ln" fill="${palette.light.cv}" stroke="${palette.light.ln}"/>` +
+    repositoryIcon(22, 18) +
+    text(54, 31, lines(group.name, Math.max(nameUnits, 16))[0], {
+      size: 15,
+      weight: 600,
+    }) +
+    `<text ${textAttributes(right, 31, { size: 12, fill: "mt", anchor: "end" })}>${stats.markup}</text>` +
+    `<line x1="1" y1="${CARD_HEADER - 0.5}" x2="${README_CARD_WIDTH - 1}" y2="${CARD_HEADER - 0.5}" class="ln" stroke="${palette.light.ln}"/>` +
+    rows;
+  return { body, height, title: `${group.name} · ${stats.text}` };
+}
+
+function groupedParts(document: ReadmeDocument) {
+  return document.groups.map((group) => ({
+    key: `repository:${group.repository.toLowerCase()}`,
+    repository: group.repository,
+    name: group.name,
+    targetUrl: repositoryContributionsUrl(group.repository, document.username),
+    ...groupedBody(group),
+  }));
+}
+
+export function getRepositoryCards(
+  document: ReadmeDocument,
+  scheme: CardScheme = "auto",
+): RepositoryCard[] {
+  return groupedParts(document).map(({ body, title, ...card }) => ({
+    ...card,
+    alt: title,
+    svg: standalone({ body, title, height: card.height }, scheme),
+  }));
+}
+
 const OVERVIEW_PADDING = 24;
 const OVERVIEW_CONTENT_TOP = 152;
 
 function overviewLayout(document: ReadmeDocument) {
   let y = OVERVIEW_CONTENT_TOP;
-  const placed = fragmentParts(document).map((fragment, index) => {
-    if (index) y += fragment.part === "repository" ? 20 : 8;
+  const placed = groupedParts(document).map((card, index) => {
+    if (index) y += 12;
     const top = y;
-    y += fragment.height;
-    return { ...fragment, y: top };
+    y += card.height;
+    return { ...card, y: top };
   });
   return { placed, height: y + OVERVIEW_PADDING };
 }
@@ -445,12 +572,13 @@ export function renderReadmeMarkdown(
   );
 }
 
-export function renderReadmeWithImages(
+type ReadmeImage = { href: string; src: string; alt: string };
+
+function readmeMarkdown(
   document: ReadmeDocument,
-  imageUrl: (fragment: CardFragment) => string,
+  imagesFor: (group: ReadmeGroup) => ReadmeImage[],
   footer: string,
 ) {
-  const fragments = getReadmeFragments(document);
   const output = [
     `## ${markdownText(document.heading)}`,
     "",
@@ -459,14 +587,10 @@ export function renderReadmeWithImages(
   ];
   for (const group of document.groups) {
     output.push("<p>");
-    for (const fragment of fragments.filter(
-      (fragment) =>
-        fragment.repository.toLowerCase() === group.repository.toLowerCase(),
-    )) {
+    for (const image of imagesFor(group))
       output.push(
-        `  <a href="${escapeXml(fragment.targetUrl)}"><img src="${escapeXml(imageUrl(fragment))}" alt="${escapeXml(fragment.alt)}" width="880" /></a><br />`,
+        `  <a href="${escapeXml(image.href)}"><img src="${escapeXml(image.src)}" alt="${escapeXml(image.alt)}" width="880" /></a><br />`,
       );
-    }
     output.push("</p>", "");
   }
   output.push(
@@ -486,6 +610,55 @@ export function renderReadmeWithImages(
   }
   output.push("</details>", "", `<sub>${escapeXml(footer)}</sub>`, "");
   return output.join("\n");
+}
+
+/** Legacy layout: a header image plus one image per PR or issue. */
+export function renderReadmeWithImages(
+  document: ReadmeDocument,
+  imageUrl: (fragment: CardFragment) => string,
+  footer: string,
+) {
+  const fragments = getReadmeFragments(document);
+  return readmeMarkdown(
+    document,
+    (group) =>
+      fragments
+        .filter(
+          (fragment) =>
+            fragment.repository.toLowerCase() ===
+            group.repository.toLowerCase(),
+        )
+        .map((fragment) => ({
+          href: fragment.targetUrl,
+          src: imageUrl(fragment),
+          alt: fragment.alt,
+        })),
+    footer,
+  );
+}
+
+/** One image per repository; every original link stays in the details list. */
+export function renderGroupedReadme(
+  document: ReadmeDocument,
+  imageUrl: (card: RepositoryCard) => string,
+  footer: string,
+) {
+  const cards = getRepositoryCards(document);
+  return readmeMarkdown(
+    document,
+    (group) =>
+      cards
+        .filter(
+          (card) =>
+            card.repository.toLowerCase() === group.repository.toLowerCase(),
+        )
+        .map((card) => ({
+          href: card.targetUrl,
+          src: imageUrl(card),
+          alt: card.alt,
+        })),
+    footer,
+  );
 }
 
 export { repositoryName };
