@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import {
   ArrowDown,
   ArrowUp,
@@ -13,6 +12,7 @@ import {
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ContributionStatus } from "@/components/contribution-status";
+import { ReadmePreview } from "@/components/readme-preview";
 import {
   Card,
   CardContent,
@@ -42,10 +42,7 @@ import {
   encodeReadmeConfig,
   publicSiteOrigin,
 } from "@/lib/github/readme-config";
-import {
-  getReadmeFragments,
-  renderReadmeMarkdown,
-} from "@/lib/github/readme-renderer";
+import { renderReadmeMarkdown } from "@/lib/github/readme-renderer";
 
 const inputStyle =
   "h-11 w-full rounded-md border bg-background px-3 text-base focus-visible:outline-2 focus-visible:outline-ring";
@@ -214,8 +211,6 @@ function PortfolioEditor({
         error instanceof Error ? error.message : "공유 코드를 만들지 못했어요.";
     }
   }
-  const fragments = document ? getReadmeFragments(document) : [];
-
   function update(next: PortfolioSelection[]) {
     setSelections(pruneIssueSelections(next));
     setCopyState("idle");
@@ -584,55 +579,7 @@ function PortfolioEditor({
             <h3 className="text-lg font-semibold">
               3. 클릭 가능한 카드 미리보기
             </h3>
-            {document && (
-              <div className="space-y-5 rounded-xl border bg-neutral-50 p-3 text-neutral-900 sm:p-5">
-                <div className="px-1">
-                  <p className="text-xs font-medium tracking-widest text-neutral-500">
-                    CONTRIBFOLIO / SELECTED WORK
-                  </p>
-                  <h4 className="mt-3 text-xl font-bold break-words sm:text-2xl">
-                    {document.heading}
-                  </h4>
-                  <p className="mt-2 text-sm text-neutral-500">
-                    {document.groups.length} projects · {selectedPrs} PRs ·{" "}
-                    {selectedIssues} issues · 선택한 공개 기여
-                  </p>
-                </div>
-                {document.groups.map((group) => (
-                  <div key={group.repository} className="space-y-1">
-                    {fragments
-                      .filter(
-                        (fragment) =>
-                          fragment.repository.toLowerCase() ===
-                          group.repository.toLowerCase(),
-                      )
-                      .map((fragment) => (
-                        <a
-                          key={fragment.key}
-                          href={fragment.targetUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={
-                            fragment.part === "repository"
-                              ? `${group.name} 저장소 열기`
-                              : `${group.name} ${fragment.alt} 원문 열기`
-                          }
-                          className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-700"
-                        >
-                          <Image
-                            src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(fragment.svg)}`}
-                            width={880}
-                            height={fragment.height}
-                            unoptimized
-                            alt={fragment.alt}
-                            className="h-auto w-full"
-                          />
-                        </a>
-                      ))}
-                  </div>
-                ))}
-              </div>
-            )}
+            {document && <ReadmePreview document={document} />}
             <p className="text-sm leading-6 text-muted-foreground">
               저장소 이름을 누르면 저장소로, PR·Issue 카드를 누르면 해당
               원문으로 이동해요. 병합된 PR은 보라색 병합 아이콘으로 표시해요.

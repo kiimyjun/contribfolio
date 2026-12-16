@@ -46,7 +46,7 @@ function text(
   return `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" font-weight="${weight}">${escapeXml(value)}</text>`;
 }
 function characterUnits(character: string) {
-  return character.codePointAt(0)! > 255 || /[MW@%]/.test(character)
+  return character.codePointAt(0)! > 255 || /[MW@%mw]/.test(character)
     ? 2
     : /[A-Z]/.test(character)
       ? 1.5
@@ -100,10 +100,14 @@ export function contributionStatus(
 function icon(entry: ReadmeEntry, x: number, y: number) {
   const shape =
     entry.kind === "issue"
-      ? '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1"/>'
+      ? entry.status === "closed"
+        ? '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'
+        : '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1"/>'
       : entry.merged === true
         ? '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>'
-        : '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v12M13 6h3a2 2 0 0 1 2 2v7"/>';
+        : entry.status === "closed"
+          ? '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M6 9v6m8-12 7 7m0-7-7 7"/>'
+          : '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v12m9-18-3 3 3 3m-3-3h4a2 2 0 0 1 2 2v7"/>';
   return `<g transform="translate(${x} ${y})" fill="none" stroke="${entry.kind === "pr" && entry.merged === true ? purple : muted}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" data-status="${contributionStatus(entry)}">${shape}</g>`;
 }
 
@@ -158,13 +162,13 @@ function entryCard(entry: ReadmeEntry) {
     ) +
     text(
       724,
-      32,
+      metadataY,
       status,
       12,
       entry.kind === "pr" && entry.merged === true ? purple : muted,
       600,
     ) +
-    text(832, metadataY, "↗", 15, muted);
+    text(832, 32, "↗", 15, muted);
   return {
     svg: frame(
       height,
