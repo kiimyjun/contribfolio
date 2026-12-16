@@ -150,6 +150,7 @@ export async function createReadmeCardResponse(
     return new Response(fragment.svg, {
       headers: {
         "Content-Type": "image/svg+xml; charset=utf-8",
+        "Content-Disposition": "inline",
         "Cache-Control": "public, max-age=300, s-maxage=300",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",

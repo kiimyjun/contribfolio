@@ -62,7 +62,10 @@ function validate(value: unknown): ReadmeConfig {
   };
 }
 
-export function encodeReadmeConfig(config: ReadmeConfig) {
+export function encodeReadmeConfig(
+  config: ReadmeConfig,
+  limit = README_CONFIG_LIMIT,
+) {
   const raw = [
     1,
     config.heading,
@@ -74,19 +77,15 @@ export function encodeReadmeConfig(config: ReadmeConfig) {
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replace(/=+$/, "");
-  if (token.length > README_CONFIG_LIMIT)
+  if (token.length > limit)
     throw new Error(
       "공유 코드가 너무 길어요. 선택한 항목이나 설명 길이를 줄여주세요.",
     );
   return token;
 }
 
-export function decodeReadmeConfig(token: string) {
-  if (
-    !token ||
-    token.length > README_CONFIG_LIMIT ||
-    !/^[a-z\d_-]+$/i.test(token)
-  )
+export function decodeReadmeConfig(token: string, limit = README_CONFIG_LIMIT) {
+  if (!token || token.length > limit || !/^[a-z\d_-]+$/i.test(token))
     throw new Error("Invalid card configuration");
   const bytes = Uint8Array.from(
     atob(token.replaceAll("-", "+").replaceAll("_", "/")),
@@ -120,4 +119,22 @@ export function publicSiteOrigin(value: string) {
   } catch {
     return null;
   }
+}
+
+export function resolveReadmeSiteOrigin({
+  configuredUrl,
+  productionHostname,
+  requestOrigin,
+}: {
+  configuredUrl?: string;
+  productionHostname?: string;
+  requestOrigin?: string;
+}) {
+  return (
+    publicSiteOrigin(configuredUrl ?? "") ??
+    publicSiteOrigin(
+      productionHostname ? `https://${productionHostname.trim()}` : "",
+    ) ??
+    publicSiteOrigin(requestOrigin ?? "")
+  );
 }

@@ -1,18 +1,11 @@
 "use client";
 
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  Copy,
-  LoaderCircle,
-  Plus,
-  X,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ContributionStatus } from "@/components/contribution-status";
 import { ReadmePreview } from "@/components/readme-preview";
+import { CopyCodeBlock } from "@/components/copy-code-block";
 import {
   Card,
   CardContent,
@@ -39,17 +32,19 @@ import {
   type PortfolioSelection,
 } from "@/lib/github/portfolio";
 import {
-  encodeReadmeConfig,
-  publicSiteOrigin,
-} from "@/lib/github/readme-config";
-import { renderReadmeMarkdown } from "@/lib/github/readme-renderer";
+  DEFAULT_ACTION_REF,
+  ACTION_WORKFLOW_PATH,
+  renderActionWorkflow,
+  renderActionReadme,
+  type ReadmeLayout,
+} from "@/lib/github/readme-action";
 
 const inputStyle =
   "h-11 w-full rounded-md border bg-background px-3 text-base focus-visible:outline-2 focus-visible:outline-ring";
 type ExportState =
   | { kind: "idle" | "loading" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; data: PortfolioData; site: string };
+  | { kind: "ready"; data: PortfolioData; actionRef: string };
 
 export function ReadmeExporter({ username }: { username: string }) {
   const [state, setState] = useState<ExportState>({ kind: "idle" });
@@ -84,7 +79,7 @@ export function ReadmeExporter({ username }: { username: string }) {
         setState({
           kind: "ready",
           data: payload.portfolio,
-          site: process.env.NEXT_PUBLIC_SITE_URL || window.location.origin,
+          actionRef: payload.actionRef || DEFAULT_ACTION_REF,
         });
       else throw new Error();
     } catch {
@@ -109,12 +104,12 @@ export function ReadmeExporter({ username }: { username: string }) {
         </CardDescription>
       </CardHeader>
       {state.kind === "ready" ? (
-        <PortfolioEditor data={state.data} initialSite={state.site} />
+        <PortfolioEditor data={state.data} actionRef={state.actionRef} />
       ) : (
         <CardContent className="space-y-4">
           <p className="text-sm leading-6 text-muted-foreground">
-            PR 최대 6개와 함께 보여줄 Issue 최대 6개를 선택해요. 이미지를
-            내려받지 않고 생성된 코드를 README에 붙여 넣으면 돼요.
+            대표 PR과 관련 Issue를 선택하고 Actions 설정을 한 번 등록하세요.
+            카드 이미지가 내 저장소에 자동으로 저장되고 매일 갱신돼요.
           </p>
           {state.kind === "error" && (
             <p role="alert" className="text-sm text-destructive">
@@ -147,10 +142,10 @@ export function ReadmeExporter({ username }: { username: string }) {
 
 function PortfolioEditor({
   data,
-  initialSite,
+  actionRef,
 }: {
   data: PortfolioData;
-  initialSite: string;
+  actionRef: string;
 }) {
   const prefix = useId();
   const [selections, setSelections] = useState<PortfolioSelection[]>(() =>
@@ -162,11 +157,7 @@ function PortfolioEditor({
   const [mergedOnly, setMergedOnly] = useState(() =>
     data.prs.items.some((item) => item.merged === true),
   );
-  const [site, setSite] = useState(initialSite);
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "error">(
-    "idle",
-  );
-  const codeRef = useRef<HTMLTextAreaElement>(null);
+  const [layout, setLayout] = useState<ReadmeLayout>("linked");
   const source = {
     ...data,
     issues: {
@@ -198,14 +189,12 @@ function PortfolioEditor({
     ...new Set(candidates.map((item) => item.repository.toLowerCase())),
   ];
   let code = "";
+  let workflow = "";
   let codeError = "";
   if (document) {
     try {
-      code = renderReadmeMarkdown(
-        document,
-        site,
-        encodeReadmeConfig({ heading, selections }),
-      );
+      code = renderActionReadme(document, layout);
+      workflow = renderActionWorkflow(document, actionRef);
     } catch (error) {
       codeError =
         error instanceof Error ? error.message : "공유 코드를 만들지 못했어요.";
@@ -213,7 +202,6 @@ function PortfolioEditor({
   }
   function update(next: PortfolioSelection[]) {
     setSelections(pruneIssueSelections(next));
-    setCopyState("idle");
   }
   function toggle(item: ContributionItem) {
     const existing = selections.some((selected) => selected.id === item.id);
@@ -279,17 +267,6 @@ function PortfolioEditor({
         ? [...previous, selectionFor(issue)]
         : previous;
     });
-    setCopyState("idle");
-  }
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopyState("copied");
-    } catch {
-      setCopyState("error");
-      codeRef.current?.focus();
-      codeRef.current?.select();
-    }
   }
 
   return (
@@ -400,7 +377,6 @@ function PortfolioEditor({
                 maxLength={48}
                 onChange={(event) => {
                   setHeading(event.target.value);
-                  setCopyState("idle");
                 }}
                 className={inputStyle}
               />
@@ -576,82 +552,100 @@ function PortfolioEditor({
           </div>
 
           <div className="space-y-4">
-            <h3 className="text-lg font-semibold">
-              3. 클릭 가능한 카드 미리보기
-            </h3>
-            {document && <ReadmePreview document={document} />}
+            <h3 className="text-lg font-semibold">3. README 카드 미리보기</h3>
+            <div
+              role="group"
+              aria-label="README 이미지 삽입 방식"
+              className="flex flex-wrap gap-2"
+            >
+              <Button
+                type="button"
+                variant={layout === "linked" ? "default" : "outline"}
+                aria-pressed={layout === "linked"}
+                onClick={() => setLayout("linked")}
+              >
+                카드별 원문 링크
+              </Button>
+              <Button
+                type="button"
+                variant={layout === "overview" ? "default" : "outline"}
+                aria-pressed={layout === "overview"}
+                onClick={() => setLayout("overview")}
+              >
+                전체 이미지 한 장
+              </Button>
+            </div>
+            {document && <ReadmePreview document={document} layout={layout} />}
             <p className="text-sm leading-6 text-muted-foreground">
-              저장소 이름을 누르면 저장소로, PR·Issue 카드를 누르면 해당
-              원문으로 이동해요. 병합된 PR은 보라색 병합 아이콘으로 표시해요.
+              {layout === "linked"
+                ? "저장소와 PR·Issue 카드를 누르면 해당 원문으로 이동해요."
+                : "전체 포트폴리오를 한 장의 이미지로 표시해요. 카드별 원문 링크가 필요하면 위의 카드별 원문 링크 방식을 선택하세요."}{" "}
+              병합된 PR은 GitHub 공식 보라색 아이콘으로 표시해요.
             </p>
           </div>
 
           <div className="space-y-4">
-            <h3 className="text-lg font-semibold">4. README 코드 복사</h3>
-            <label
-              htmlFor={`${prefix}-site`}
-              className="block space-y-2 text-sm font-medium"
-            >
-              <span>공개 서비스 주소</span>
-              <input
-                id={`${prefix}-site`}
-                type="url"
-                value={site}
-                onChange={(event) => {
-                  setSite(event.target.value);
-                  setCopyState("idle");
-                }}
-                placeholder="https://배포한-서비스-주소"
-                aria-invalid={!publicSiteOrigin(site)}
-                className={inputStyle}
-              />
-            </label>
+            <h3 className="text-lg font-semibold">
+              4. GitHub Actions 한 번 설정하기
+            </h3>
             <p className="text-sm leading-6 text-muted-foreground">
-              배포한 사이트에서는 주소가 자동으로 채워져요. 로컬에서 만드는 경우
-              GitHub가 접근할 수 있는 공개 HTTPS 배포 주소를 입력해주세요.
-            </p>
-            {codeError && (
-              <p role="status" className="text-sm text-muted-foreground">
-                {codeError}
-              </p>
-            )}
-            <Button type="button" disabled={!code} onClick={() => void copy()}>
-              {copyState === "copied" ? (
-                <Check aria-hidden="true" className="size-4" />
-              ) : (
-                <Copy aria-hidden="true" className="size-4" />
-              )}
-              {copyState === "copied" ? "복사 완료" : "README 코드 복사"}
-            </Button>
-            {copyState === "error" && (
-              <p role="alert" className="text-sm text-destructive">
-                자동 복사가 지원되지 않아요. 아래 선택된 코드를 직접
-                복사해주세요.
-              </p>
-            )}
-            <label
-              htmlFor={`${prefix}-code`}
-              className="block text-sm font-medium"
-            >
-              README Markdown 코드
-            </label>
-            <textarea
-              ref={codeRef}
-              id={`${prefix}-code`}
-              readOnly
-              value={code}
-              rows={9}
-              spellCheck={false}
-              className="w-full resize-y rounded-md border bg-background p-4 font-mono text-sm leading-6 focus-visible:outline-2 focus-visible:outline-ring"
-            />
-            <p className="text-sm leading-6 text-muted-foreground">
-              코드를 공개 프로필 저장소{" "}
+              프로필 저장소{" "}
               <code>
                 {data.username}/{data.username}
               </code>
-              의 <code>README.md</code>에 붙여 넣으면 돼요. 파일 업로드는 필요
-              없어요. 선택과 편집 내용은 공유 URL에 포함되며, GitHub 이미지
-              캐시로 상태 반영이 늦어질 수 있어요.
+              에 <code>{ACTION_WORKFLOW_PATH}</code> 파일을 만들고 아래 코드를
+              붙여 넣으세요. GitHub가 자동으로 발급하는 토큰을 사용하므로 개인
+              토큰을 따로 입력할 필요 없어요.
+            </p>
+            {codeError && (
+              <p role="alert" className="text-sm text-destructive">
+                {codeError}
+              </p>
+            )}
+            <CopyCodeBlock
+              id={`${prefix}-workflow`}
+              label="GitHub Actions YAML 코드"
+              buttonLabel="Actions 코드 복사"
+              value={workflow}
+              rows={10}
+            />
+            <p className="text-sm leading-6 text-muted-foreground">
+              저장한 뒤{" "}
+              <a
+                href={`https://github.com/${data.username}/${data.username}/actions`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-4"
+              >
+                Actions
+              </a>
+              에서 <strong>Update contribfolio cards → Run workflow</strong>를
+              한 번 실행하세요. 이후에는 매일 자동으로 카드 이미지를 생성하고
+              저장소에 저장해요.
+            </p>
+          </div>
+
+          <div className="space-y-4">
+            <h3 className="text-lg font-semibold">
+              5. README에 이미지 코드 붙여 넣기
+            </h3>
+            <p className="text-sm leading-6 text-muted-foreground">
+              첫 Actions 실행이 끝나면 아래 코드를 프로필 저장소의{" "}
+              <code>README.md</code>에 붙여 넣으세요. 이미지를 다운로드하거나
+              직접 업로드할 필요 없어요.
+            </p>
+            <CopyCodeBlock
+              id={`${prefix}-code`}
+              label="README Markdown 코드"
+              buttonLabel="README 코드 복사"
+              value={code}
+              rows={layout === "overview" ? 2 : 9}
+            />
+            <p className="text-sm leading-6 text-muted-foreground">
+              GitHub의 Preview에서 카드를 확인하세요. 코드를 코드 블록으로
+              감싸지 마세요. 표시할 PR이나 설명을 바꾸면 Actions YAML도 새
+              코드로 교체하세요. 이미지는 내 저장소의{" "}
+              <code>profile-contribfolio/</code>에 보관돼요.
             </p>
           </div>
         </>

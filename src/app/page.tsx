@@ -28,7 +28,7 @@ export default function Home() {
         <p className="mt-7 max-w-xl text-lg leading-8 text-muted-foreground">
           프로젝트별 PR·Issue를 살펴보고, 대표 기여를 README 카드로 만드세요.
           <br className="hidden sm:block" />
-          저장소별로 기여를 묶고 코드만 복사해 GitHub 프로필에 보여주세요.
+          Actions를 한 번 설정하면 내 저장소의 기여 카드가 매일 갱신돼요.
         </p>
       </section>
 
@@ -48,8 +48,8 @@ export default function Home() {
             </CardDescription>
           </CardHeader>
           <CardContent className="text-sm leading-6 text-muted-foreground">
-            저장소별로 묶인 무채색 카드에서 원문으로 바로 이동해요. 병합된 PR은
-            보라색 아이콘으로 표시해요.
+            저장소별로 묶인 무채색 카드에서 원문으로 바로 이동해요. GitHub
+            Actions가 SVG 이미지를 생성하고 내 저장소에 보관해요.
           </CardContent>
         </Card>
         <Card>
@@ -75,7 +75,7 @@ export default function Home() {
 
       <footer className="mt-auto pt-14 text-sm leading-6 text-muted-foreground">
         공개 정보만 조회해요. PR·Issue는 수집 범위 내에서 집계해요. README
-        카드는 캐시된 공개 자료를 사용하며, Review 집계는 준비 중이에요.
+        카드는 GitHub Actions로 매일 갱신되며, Review 집계는 준비 중이에요.
       </footer>
     </main>
   );

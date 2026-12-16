@@ -1,8 +1,31 @@
-import { ArrowUpRight } from "lucide-react";
-import { ContributionStatus } from "@/components/contribution-status";
+import Image from "next/image";
 import type { ReadmeDocument } from "@/lib/github/portfolio";
+import {
+  getReadmeFragments,
+  renderReadmeSvg,
+  readmeSvgHeight,
+} from "@/lib/github/readme-renderer";
+import type { ReadmeLayout } from "@/lib/github/readme-action";
 
-export function ReadmePreview({ document }: { document: ReadmeDocument }) {
+export function ReadmePreview({
+  document,
+  layout = "linked",
+}: {
+  document: ReadmeDocument;
+  layout?: ReadmeLayout;
+}) {
+  if (layout === "overview")
+    return (
+      <Image
+        src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderReadmeSvg(document))}`}
+        width={928}
+        height={readmeSvgHeight(document)}
+        unoptimized
+        alt={document.heading}
+        className="h-auto w-full rounded-xl"
+      />
+    );
+  const fragments = getReadmeFragments(document);
   return (
     <div className="space-y-6 rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-neutral-900 sm:p-6">
       <div>
@@ -23,69 +46,37 @@ export function ReadmePreview({ document }: { document: ReadmeDocument }) {
         <section
           key={group.repository}
           aria-label={`${group.name} README 카드`}
-          className="overflow-hidden rounded-xl border border-neutral-200 bg-white"
+          className="space-y-2"
         >
-          <a
-            href={group.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${group.name} 저장소 열기`}
-            className="group flex items-center justify-between gap-4 p-5 transition-colors hover:bg-neutral-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-neutral-700 sm:p-6"
-          >
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold tracking-[0.16em] text-neutral-500">
-                REPOSITORY
-              </p>
-              <h5 className="mt-2 text-lg font-semibold tracking-tight break-all sm:text-xl">
-                {group.name}
-              </h5>
-              <p className="mt-2 text-xs leading-5 text-neutral-500">
-                {group.prs.length} {group.prs.length === 1 ? "PR" : "PRs"} ·{" "}
-                {group.prs.some((entry) => entry.merged === null)
-                  ? "—"
-                  : group.prs.filter((entry) => entry.merged === true)
-                      .length}{" "}
-                merged
-                {group.issues.length > 0 &&
-                  ` · ${group.issues.length} related ${group.issues.length === 1 ? "issue" : "issues"}`}
-              </p>
-            </div>
-            <ArrowUpRight
-              aria-hidden="true"
-              className="size-5 shrink-0 text-neutral-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-            />
-          </a>
-          {[...group.prs, ...group.issues].map((entry) => (
-            <a
-              key={entry.id}
-              href={entry.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`${group.name} ${entry.kind === "pr" ? "PR" : "Issue"} #${entry.number}: ${entry.title} 원문 열기`}
-              className="group block space-y-2 border-t border-neutral-200 p-5 transition-colors hover:bg-neutral-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-neutral-700 sm:px-6"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <span className="text-xs text-neutral-500">
-                  {entry.kind === "pr" ? "PR" : "Related Issue"} #{entry.number}
-                </span>
-                <ContributionStatus item={entry} appearance="light" />
-              </div>
-              <p className="text-sm leading-6 font-medium break-words sm:text-base">
-                {entry.title}
-              </p>
-              {entry.description && (
-                <p className="text-sm leading-6 break-words text-neutral-500">
-                  {entry.description}
-                </p>
-              )}
-              <div className="flex items-center justify-between gap-3 text-neutral-400">
-                <time dateTime={entry.createdAt} className="text-xs">
-                  {entry.createdAt.slice(0, 10)}
-                </time>
-                <ArrowUpRight aria-hidden="true" className="size-4" />
-              </div>
-            </a>
-          ))}
+          {fragments
+            .filter(
+              (fragment) =>
+                fragment.repository.toLowerCase() ===
+                group.repository.toLowerCase(),
+            )
+            .map((fragment) => (
+              <a
+                key={fragment.key}
+                href={fragment.targetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={
+                  fragment.part === "repository"
+                    ? `${group.name} 저장소 열기`
+                    : `${group.name} ${fragment.alt} 원문 열기`
+                }
+                className="block overflow-hidden rounded-xl transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-700"
+              >
+                <Image
+                  src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(fragment.svg)}`}
+                  width={880}
+                  height={fragment.height}
+                  unoptimized
+                  alt={fragment.alt}
+                  className="h-auto w-full"
+                />
+              </a>
+            ))}
         </section>
       ))}
     </div>

@@ -8,7 +8,7 @@ export const metadata: Metadata = {
     template: "%s · contribfolio",
   },
   description:
-    "공개 GitHub 기여를 살펴보고 PR과 관련 Issue를 저장소별로 묶어 프로필 README용 카드로 만드는 포트폴리오 서비스.",
+    "공개 GitHub PR과 관련 Issue를 저장소별로 묶고 GitHub Actions로 매일 갱신하는 프로필 README 카드 서비스.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

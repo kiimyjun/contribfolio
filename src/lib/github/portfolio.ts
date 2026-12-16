@@ -18,7 +18,8 @@ export type PortfolioData = {
   issues: ContributionCategory;
 };
 export type PortfolioApiResponse =
-  { portfolio: PortfolioData } | ApiFailureResponse;
+  | { portfolio: PortfolioData; siteUrl: string | null; actionRef: string }
+  | ApiFailureResponse;
 export type PortfolioSelection = {
   id: string;
   title: string;
@@ -224,10 +225,4 @@ export function pruneIssueSelections(selections: PortfolioSelection[]) {
     const parsed = parseContributionId(item.id);
     return parsed.kind === "pr" || repositories.has(parsed.repository);
   });
-}
-
-export function readmeFilename(username: string) {
-  const normalized = normalizeGitHubUsername(username);
-  if (!normalized) throw new Error("Invalid username");
-  return `contribfolio-${normalized}.svg`;
 }

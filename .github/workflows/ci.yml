@@ -25,3 +25,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./
+        with:
+          github-token: ${{ github.token }}
+          username: kiimyjun
+          config: WzEsIk9wZW4gU291cmNlIENvbnRyaWJ1dGlvbnMiLFtbInByOmphbWVzb25kaC9jaGltZXJhLXZvY2FsLXN5bnRoIzIzNyIsIlNwZWFrIGNhbmNlbGxhdGlvbiBmaXhlcyIsIiJdXV0
+      - name: Check generated SVG files
+        run: |
+          test -s profile-contribfolio/contributions.svg
+          test -s profile-contribfolio/jamesondh/chimera-vocal-synth/repository.svg
+          test -s profile-contribfolio/jamesondh/chimera-vocal-synth/pr-237.svg
