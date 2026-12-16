@@ -372,7 +372,7 @@ test("wraps long English titles at word boundaries without losing text", () => {
   const data = portfolio([pr(1, { title })], []);
   const fragment = getReadmeFragments(document(data))[1];
   const $ = load(fragment.svg, { xml: true });
-  const titleLines = $('text[font-size="17"]')
+  const titleLines = $('text[font-size="15"]')
     .toArray()
     .map((element) => $(element).text());
   assert.equal(titleLines.length, 2);

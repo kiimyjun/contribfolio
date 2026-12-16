@@ -280,7 +280,7 @@ test("repository headers show grouped selected counts while omitting owner displ
   const text = load(await response.text(), { xml: true })("svg").text();
   assert.match(text, /project/);
   assert.doesNotMatch(text, /community/);
-  assert.match(text, /2 PRs  \/  2 merged  \/  1 related issue/);
+  assert.match(text, /2 PRs · 2 merged · 1 related issue/);
 });
 
 test("manual public issues are resolved only within the requested repository and entry", async () => {

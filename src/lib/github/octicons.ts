@@ -18,7 +18,31 @@ const octicons = {
     "M11.28 6.78a.75.75 0 0 0-1.06-1.06L7.25 8.69 5.78 7.22a.75.75 0 0 0-1.06 1.06l2 2a.75.75 0 0 0 1.06 0l3.5-3.5Z",
     "M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0Zm-1.5 0a6.5 6.5 0 1 0-13 0 6.5 6.5 0 0 0 13 0Z",
   ],
+  repo: [
+    "M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z",
+  ],
 } as const;
+
+export type OcticonName = keyof typeof octicons;
+
+export function octiconPaths(name: OcticonName): readonly string[] {
+  return octicons[name];
+}
+
+export const repositoryOcticon = {
+  name: "repo",
+  paths: octicons.repo,
+} as const;
+
+export type ContributionTone = "merged" | "open" | "closed";
+
+/** Merged PRs are purple, open PRs and issues green, everything else neutral. */
+export function contributionTone(
+  item: Pick<ContributionItem, "kind" | "merged" | "status">,
+): ContributionTone {
+  if (item.kind === "pr" && item.merged === true) return "merged";
+  return item.status === "open" ? "open" : "closed";
+}
 
 export function contributionOcticon(
   item: Pick<ContributionItem, "kind" | "merged" | "status">,

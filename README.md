@@ -106,7 +106,9 @@ GitHub 검색 API의 `is:public`, `author`, `-user` 조건으로 PR과 Issue를 
 
 ## README 포트폴리오
 
-사용자를 검색한 뒤 **README 만들기**에서 대표 PR 최대 6개와 관련 Issue 최대 6개를 선택합니다. 같은 저장소의 기여를 묶고 저장소 이름만 표시합니다. 제목·설명·표시 순서를 편집할 수 있으며, 병합된 PR은 GitHub 공식 Octicons의 보라색 `git-merge` 아이콘으로 표시합니다. 아이콘 라이선스는 `THIRD_PARTY_NOTICES.md`에 포함합니다.
+사용자를 검색하면 `/?user={username}` 대시보드가 열립니다. 왼쪽에는 프로필·기여 요약·프로젝트 목록이 고정되고, 오른쪽 **기여 활동** 탭에서 월별 이력을 필터링합니다. **README 만들기** 탭에서는 기여 선택 → 내용 편집 → 미리보기 → 설치하기 순서로 진행하며, 대표 PR 최대 6개와 관련 Issue 최대 6개를 선택합니다. 같은 저장소의 기여를 묶고 저장소 이름만 표시합니다. 제목·설명·표시 순서를 편집할 수 있습니다.
+
+카드는 GitHub Primer 색상을 사용하고, SVG 안의 `prefers-color-scheme`으로 보는 사람의 라이트·다크 테마에 맞춰 색이 바뀝니다. 병합된 PR은 GitHub 공식 Octicons의 보라색 `git-merge` 아이콘, 열린 PR·Issue는 초록색, 닫힌 항목은 회색으로 표시합니다. 아이콘 라이선스는 `THIRD_PARTY_NOTICES.md`에 포함합니다.
 
 카드 이미지는 **사용자 프로필 저장소의 GitHub Actions**가 생성하고 커밋합니다. README는 저장소 안의 SVG 파일을 불러오므로 이미지를 다운로드하거나 직접 업로드하지 않습니다. 카드 표시와 갱신에 Vercel 카드 API를 사용하지 않습니다.
 
