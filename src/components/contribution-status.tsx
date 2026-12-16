@@ -1,41 +1,80 @@
 import type { ContributionItem } from "@/lib/github/contributions";
-import { contributionOcticon } from "@/lib/github/octicons";
+import {
+  contributionOcticon,
+  contributionTone,
+  octiconPaths,
+  type ContributionTone,
+  type OcticonName,
+} from "@/lib/github/octicons";
 import { contributionStatus } from "@/lib/github/readme-renderer";
+import { cn } from "@/lib/utils";
 
-export function ContributionStatus({
-  item,
-  appearance = "dark",
+type StatusItem = Pick<ContributionItem, "kind" | "merged" | "status">;
+
+export const toneText: Record<ContributionTone, string> = {
+  merged: "text-merged",
+  open: "text-open",
+  closed: "text-muted-foreground",
+};
+
+export function Octicon({
+  name,
+  paths,
+  className,
 }: {
-  item: Pick<ContributionItem, "kind" | "merged" | "status">;
-  appearance?: "dark" | "light";
+  name?: OcticonName;
+  paths?: readonly string[];
+  className?: string;
+}) {
+  const shape = paths ?? (name ? octiconPaths(name) : []);
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 16 16"
+      width={16}
+      height={16}
+      fill="currentColor"
+      aria-hidden="true"
+      className={cn("size-4 shrink-0", className)}
+    >
+      {shape.map((path) => (
+        <path key={path} d={path} />
+      ))}
+    </svg>
+  );
+}
+
+/** GitHub's own status icon, colored by state. */
+export function StatusIcon({
+  item,
+  className,
+}: {
+  item: StatusItem;
+  className?: string;
 }) {
   const icon = contributionOcticon(item);
-  const color =
-    item.kind === "pr" && item.merged === true
-      ? appearance === "light"
-        ? "text-[#8250df]"
-        : "text-[#a371f7]"
-      : appearance === "light"
-        ? "text-neutral-500"
-        : "text-muted-foreground";
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${color}`}
+      className={cn("inline-flex", toneText[contributionTone(item)], className)}
+      title={contributionStatus(item)}
+      data-octicon={icon.name}
     >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 16 16"
-        width={16}
-        height={16}
-        fill="currentColor"
-        aria-hidden="true"
-        className="size-4 shrink-0"
-        data-octicon={icon.name}
-      >
-        {icon.paths.map((path) => (
-          <path key={path} d={path} />
-        ))}
-      </svg>
+      <Octicon paths={icon.paths} />
+      <span className="sr-only">{contributionStatus(item)}</span>
+    </span>
+  );
+}
+
+export function ContributionStatus({ item }: { item: StatusItem }) {
+  const icon = contributionOcticon(item);
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 text-xs font-medium",
+        toneText[contributionTone(item)],
+      )}
+    >
+      <Octicon paths={icon.paths} />
       {contributionStatus(item)}
     </span>
   );

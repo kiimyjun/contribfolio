@@ -1,5 +1,10 @@
 import { publicSiteOrigin } from "@/lib/github/readme-config";
-import { contributionOcticon } from "@/lib/github/octicons";
+import {
+  contributionOcticon,
+  contributionTone,
+  repositoryOcticon,
+  type ContributionTone,
+} from "@/lib/github/octicons";
 import {
   repositoryName,
   type ReadmeDocument,
@@ -17,10 +22,55 @@ export type CardFragment = {
   svg: string;
   height: number;
 };
+/**
+ * `auto` follows the viewer's color scheme (light by default, dark through
+ * `prefers-color-scheme`). `light` and `dark` pin one palette, for previews.
+ */
+export type CardScheme = "auto" | "light" | "dark";
 export const README_CARD_WIDTH = 880;
-const ink = "#171717";
-const muted = "#737373";
-const purple = "#8250df";
+export const README_OVERVIEW_WIDTH = 928;
+
+const FONT =
+  "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
+
+// GitHub Primer colors, so cards sit naturally on a profile page.
+const palette = {
+  light: {
+    fg: "#1f2328",
+    mt: "#59636e",
+    cv: "#ffffff",
+    sf: "#f6f8fa",
+    ln: "#d1d9e0",
+    merged: "#8250df",
+    open: "#1a7f37",
+    closed: "#59636e",
+  },
+  dark: {
+    fg: "#f0f6fc",
+    mt: "#9198a1",
+    cv: "#0d1117",
+    sf: "#151b23",
+    ln: "#3d444d",
+    merged: "#ab7df8",
+    open: "#3fb950",
+    closed: "#9198a1",
+  },
+};
+type Fill = "fg" | "mt" | "cv" | "sf";
+const toneClass: Record<ContributionTone, string> = {
+  merged: "tm",
+  open: "to",
+  closed: "tc",
+};
+
+function styleBlock(scheme: CardScheme) {
+  if (scheme === "light") return "";
+  const dark = palette.dark;
+  const rules =
+    `.fg{fill:${dark.fg}}.mt{fill:${dark.mt}}.cv{fill:${dark.cv}}.sf{fill:${dark.sf}}.ln{stroke:${dark.ln}}` +
+    `.tm{fill:${dark.merged}}.to{fill:${dark.open}}.tc{fill:${dark.closed}}`;
+  return `<style>${scheme === "dark" ? rules : `@media (prefers-color-scheme: dark){${rules}}`}</style>`;
+}
 
 export function escapeXml(value: string) {
   return value.replace(
@@ -35,22 +85,43 @@ export function escapeXml(value: string) {
       })[char]!,
   );
 }
-function text(
-  x: number,
-  y: number,
-  value: string,
-  size = 14,
-  color = ink,
-  weight = 400,
-) {
-  return `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" font-weight="${weight}">${escapeXml(value)}</text>`;
+
+type TextOptions = {
+  size?: number;
+  fill?: Fill;
+  tone?: ContributionTone;
+  weight?: number;
+  anchor?: "start" | "middle" | "end";
+  spacing?: number;
+};
+function paint({ fill = "fg", tone }: Pick<TextOptions, "fill" | "tone">) {
+  return tone
+    ? `class="${toneClass[tone]}" fill="${palette.light[tone]}"`
+    : `class="${fill}" fill="${palette.light[fill]}"`;
 }
+function textAttributes(x: number, y: number, options: TextOptions) {
+  const { size = 14, weight = 400, anchor, spacing } = options;
+  return `x="${x}" y="${y}" ${paint(options)} font-size="${size}"${weight === 400 ? "" : ` font-weight="${weight}"`}${anchor && anchor !== "start" ? ` text-anchor="${anchor}"` : ""}${spacing ? ` letter-spacing="${spacing}"` : ""}`;
+}
+function text(x: number, y: number, value: string, options: TextOptions = {}) {
+  return `<text ${textAttributes(x, y, options)}>${escapeXml(value)}</text>`;
+}
+function tile(width: number, height: number, radius = 12) {
+  return `<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="${radius}" class="sf ln" fill="${palette.light.sf}" stroke="${palette.light.ln}"/>`;
+}
+
 function characterUnits(character: string) {
   return character.codePointAt(0)! > 255 || /[MW@%mw]/.test(character)
     ? 2
     : /[A-Z]/.test(character)
       ? 1.5
       : 1;
+}
+function measure(value: string) {
+  return Array.from(value).reduce(
+    (sum, character) => sum + characterUnits(character),
+    0,
+  );
 }
 function lines(value: string, units: number, maximum = 1) {
   const result: string[] = [];
@@ -68,10 +139,7 @@ function lines(value: string, units: number, maximum = 1) {
       }
       result.push(line.trimEnd());
       current = wrapAtSpace ? current.slice(space + 1) : "";
-      width = Array.from(current).reduce(
-        (sum, char) => sum + characterUnits(char),
-        0,
-      );
+      width = measure(current);
     }
     if (!current && character === " ") continue;
     current += character;
@@ -79,6 +147,25 @@ function lines(value: string, units: number, maximum = 1) {
   }
   if (current) result.push(current.trim());
   return result;
+}
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+function formatDate(value: string) {
+  const date = new Date(value);
+  return `${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}`;
 }
 
 export function contributionStatus(
@@ -97,81 +184,124 @@ export function contributionStatus(
           : "Closed PR";
 }
 
-function icon(entry: ReadmeEntry, x: number, y: number) {
+function statusIcon(entry: ReadmeEntry, cx: number, cy: number) {
   const asset = contributionOcticon(entry);
+  const tone = contributionTone(entry);
   const shape = asset.paths.map((path) => `<path d="${path}"/>`).join("");
-  return `<g transform="translate(${x} ${y}) scale(1.5)" fill="${entry.kind === "pr" && entry.merged === true ? purple : muted}" data-octicon="${asset.name}" data-status="${contributionStatus(entry)}">${shape}</g>`;
+  return (
+    `<circle cx="${cx}" cy="${cy}" r="16" ${paint({ tone })} fill-opacity="0.12"/>` +
+    `<g transform="translate(${cx - 8} ${cy - 8})" ${paint({ tone })} data-octicon="${asset.name}" data-status="${contributionStatus(entry)}">${shape}</g>`
+  );
 }
 
-function frame(height: number, body: string, title: string) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="880" height="${height}" viewBox="0 0 880 ${height}" role="img"><title>${escapeXml(title)}</title><rect x="0.5" y="0.5" width="879" height="${height - 1}" rx="12" fill="#ffffff" stroke="#e5e5e5"/><g font-family="Arial, Apple SD Gothic Neo, Malgun Gothic, sans-serif">${body}</g></svg>`;
+function pillWidth(label: string) {
+  return Math.ceil(measure(label) * 6.6) + 24;
+}
+function pill(label: string, tone: ContributionTone, right: number, y: number) {
+  const width = pillWidth(label);
+  const x = right - width;
+  return (
+    `<rect x="${x}" y="${y}" width="${width}" height="22" rx="11" ${paint({ tone })} fill-opacity="0.12"/>` +
+    text(x + width / 2, y + 15, label, {
+      size: 12,
+      weight: 600,
+      tone,
+      anchor: "middle",
+    })
+  );
 }
 
-function repositoryCard(group: ReadmeGroup) {
+type FragmentBody = { body: string; height: number; title: string };
+
+function repositoryBody(group: ReadmeGroup): FragmentBody {
+  const height = 68;
   const unknown = group.prs.some((item) => item.merged === null);
-  const merged = unknown
-    ? "—"
-    : String(group.prs.filter((item) => item.merged).length);
+  const merged = group.prs.filter((item) => item.merged === true).length;
+  const stats: [string, string][] = [
+    [String(group.prs.length), group.prs.length === 1 ? "PR" : "PRs"],
+  ];
+  if (unknown || merged > 0)
+    stats.push([unknown ? "—" : String(merged), "merged"]);
+  if (group.issues.length)
+    stats.push([
+      String(group.issues.length),
+      group.issues.length === 1 ? "related issue" : "related issues",
+    ]);
+  const statsText = stats
+    .map(([value, label]) => `${value} ${label}`)
+    .join(" · ");
+  const statsMarkup = stats
+    .map(
+      ([value, label], index) =>
+        `${index ? " · " : ""}<tspan ${paint({ fill: "fg" })} font-weight="600">${escapeXml(value)}</tspan> ${escapeXml(label)}`,
+    )
+    .join("");
+  const right = README_CARD_WIDTH - 24;
+  const nameUnits = Math.floor(
+    (right - measure(statsText) * 6.8 - 24 - 70) / 9.4,
+  );
+  const icon = repositoryOcticon.paths
+    .map((path) => `<path d="${path}"/>`)
+    .join("");
   const body =
-    text(28, 28, "REPOSITORY", 11, muted, 600) +
-    text(28, 60, lines(group.name, 54)[0], 24, ink, 700) +
-    text(
-      28,
-      87,
-      `${group.prs.length} ${group.prs.length === 1 ? "PR" : "PRs"}  /  ${merged} merged  /  ${group.issues.length} related ${group.issues.length === 1 ? "issue" : "issues"}`,
-      13,
-      muted,
-    ) +
-    text(820, 61, "↗", 22, muted);
-  return { svg: frame(110, body, group.name), height: 110 };
+    tile(README_CARD_WIDTH, height) +
+    `<rect x="18" y="16" width="36" height="36" rx="9" class="cv ln" fill="${palette.light.cv}" stroke="${palette.light.ln}"/>` +
+    `<g transform="translate(28 26)" ${paint({ fill: "mt" })} data-octicon="${repositoryOcticon.name}">${icon}</g>` +
+    text(70, 40, lines(group.name, Math.max(nameUnits, 16))[0], {
+      size: 17,
+      weight: 600,
+    }) +
+    `<text ${textAttributes(right, 39, { size: 13, fill: "mt", anchor: "end" })}>${statsMarkup}</text>`;
+  return { body, height, title: group.name };
 }
 
-function entryCard(entry: ReadmeEntry) {
-  const title = lines(entry.title, 72, 2);
-  const description = lines(entry.description, 96, 2);
-  const descriptionY = 32 + title.length * 24 + 4;
-  const metadataY = description.length
-    ? descriptionY + (description.length - 1) * 19 + 27
-    : 32 + (title.length - 1) * 24 + 30;
-  const height = metadataY + 22;
+function entryBody(entry: ReadmeEntry): FragmentBody {
   const status = contributionStatus(entry);
+  const tone = contributionTone(entry);
+  const right = README_CARD_WIDTH - 20;
+  const left = 70;
+  const title = lines(
+    entry.title,
+    Math.floor((right - pillWidth(status) - 16 - left) / 7.6),
+    2,
+  );
+  const description = lines(
+    entry.description,
+    Math.floor((right - left) / 6.4),
+    2,
+  );
+  let cursor = 34 + (title.length - 1) * 21;
+  const descriptionY = cursor + 22;
+  if (description.length) cursor = descriptionY + (description.length - 1) * 19;
+  const metadataY = cursor + (description.length ? 21 : 22);
+  const height = metadataY + 18;
+  const label = `${entry.kind === "pr" ? "PR" : "Related Issue"} #${entry.number}`;
   const body =
-    icon(entry, 26, 15) +
+    tile(README_CARD_WIDTH, height) +
+    statusIcon(entry, 38, 30) +
     title
-      .map((line, index) => text(64, 32 + index * 24, line, 17, ink, 600))
+      .map((line, index) =>
+        text(left, 34 + index * 21, line, { size: 15, weight: 600 }),
+      )
       .join("") +
     description
       .map((line, index) =>
-        text(64, descriptionY + index * 19, line, 13, muted),
+        text(left, descriptionY + index * 19, line, { size: 13, fill: "mt" }),
       )
       .join("") +
-    text(
-      64,
-      metadataY,
-      `${entry.kind === "pr" ? "PR" : "Related Issue"} #${entry.number} · ${entry.createdAt.slice(0, 10)}`,
-      12,
-      muted,
-    ) +
-    text(
-      724,
-      metadataY,
-      status,
-      12,
-      entry.kind === "pr" && entry.merged === true ? purple : muted,
-      600,
-    ) +
-    text(832, 32, "↗", 15, muted);
-  return {
-    svg: frame(
-      height,
-      body,
-      `${entry.kind === "pr" ? "PR" : "Related Issue"} #${entry.number} · ${entry.title} · ${status}`,
-    ),
-    height,
-  };
+    text(left, metadataY, `${label} · ${formatDate(entry.createdAt)}`, {
+      size: 12,
+      fill: "mt",
+    }) +
+    pill(status, tone, right, 19);
+  return { body, height, title: `${label} · ${entry.title} · ${status}` };
 }
 
-export function getReadmeFragments(document: ReadmeDocument): CardFragment[] {
+function standalone(part: FragmentBody, scheme: CardScheme) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${README_CARD_WIDTH}" height="${part.height}" viewBox="0 0 ${README_CARD_WIDTH} ${part.height}" role="img"><title>${escapeXml(part.title)}</title>${styleBlock(scheme)}<g font-family="${FONT}">${part.body}</g></svg>`;
+}
+
+function fragmentParts(document: ReadmeDocument) {
   return document.groups.flatMap((group) => [
     {
       key: `repository:${group.repository.toLowerCase()}`,
@@ -179,7 +309,7 @@ export function getReadmeFragments(document: ReadmeDocument): CardFragment[] {
       repository: group.repository,
       targetUrl: group.url,
       alt: group.name,
-      ...repositoryCard(group),
+      ...repositoryBody(group),
     },
     ...[...group.prs, ...group.issues].map((entry) => ({
       key: entry.id,
@@ -188,37 +318,99 @@ export function getReadmeFragments(document: ReadmeDocument): CardFragment[] {
       entry: entry.id,
       targetUrl: entry.url,
       alt: `${entry.kind === "pr" ? "PR" : "Related Issue"} #${entry.number}: ${entry.title} · ${contributionStatus(entry)}`,
-      ...entryCard(entry),
+      ...entryBody(entry),
     })),
   ]);
 }
 
-export function readmeSvgHeight(document: ReadmeDocument) {
-  return (
-    174 +
-    getReadmeFragments(document).reduce(
-      (sum, fragment) => sum + fragment.height + 8,
-      0,
-    ) +
-    document.groups.length * 12
-  );
+export function getReadmeFragments(
+  document: ReadmeDocument,
+  scheme: CardScheme = "auto",
+): CardFragment[] {
+  return fragmentParts(document).map(({ body, title, ...fragment }) => ({
+    ...fragment,
+    svg: standalone({ body, title, height: fragment.height }, scheme),
+  }));
 }
 
-export function renderReadmeSvg(document: ReadmeDocument) {
-  let y = 136;
-  const fragments = getReadmeFragments(document)
-    .map((fragment) => {
-      if (fragment.part === "repository") y += 12;
-      const nested = fragment.svg.replace(
-        "<svg xmlns=",
-        `<svg x="24" y="${y}" xmlns=`,
+const OVERVIEW_PADDING = 24;
+const OVERVIEW_CONTENT_TOP = 152;
+
+function overviewLayout(document: ReadmeDocument) {
+  let y = OVERVIEW_CONTENT_TOP;
+  const placed = fragmentParts(document).map((fragment, index) => {
+    if (index) y += fragment.part === "repository" ? 20 : 8;
+    const top = y;
+    y += fragment.height;
+    return { ...fragment, y: top };
+  });
+  return { placed, height: y + OVERVIEW_PADDING };
+}
+
+export function readmeSvgHeight(document: ReadmeDocument) {
+  return overviewLayout(document).height;
+}
+
+export function renderReadmeSvg(
+  document: ReadmeDocument,
+  scheme: CardScheme = "auto",
+) {
+  const { placed, height } = overviewLayout(document);
+  const width = README_OVERVIEW_WIDTH;
+  const prs = document.entries.filter((item) => item.kind === "pr");
+  const issues = document.entries.length - prs.length;
+  const merged = prs.some((item) => item.merged === null)
+    ? "—"
+    : String(prs.filter((item) => item.merged === true).length);
+  const stats: [string, string][] = [
+    [
+      String(document.groups.length),
+      document.groups.length === 1 ? "Project" : "Projects",
+    ],
+    [String(prs.length), prs.length === 1 ? "PR" : "PRs"],
+    [merged, "Merged"],
+  ];
+  const statsMarkup = stats
+    .map(([value, label], index) => {
+      const x = width - OVERVIEW_PADDING - (stats.length - 1 - index) * 88;
+      return (
+        text(x, 76, value, { size: 26, weight: 700, anchor: "end" }) +
+        text(x, 98, label, { size: 12, fill: "mt", anchor: "end" })
       );
-      y += fragment.height + 8;
-      return nested;
     })
     .join("");
-  const height = readmeSvgHeight(document);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="928" height="${height}" viewBox="0 0 928 ${height}" role="img"><title>${escapeXml(document.heading)}</title><desc>Selected public contributions. Projects: ${document.groups.length}. PRs: ${document.entries.filter((item) => item.kind === "pr").length}. Issues: ${document.entries.filter((item) => item.kind === "issue").length}.</desc><rect width="928" height="${height}" rx="16" fill="#fafafa"/><g font-family="Arial, Apple SD Gothic Neo, Malgun Gothic, sans-serif">${text(24, 35, "CONTRIBFOLIO / SELECTED WORK", 11, muted, 600)}${text(24, 77, lines(document.heading, 51)[0], 27, ink, 700)}${text(24, 108, `Selected public contributions · Source snapshot (UTC): ${document.fetchedAt.slice(0, 10)}${document.partial ? " · Partial collection" : ""}`, 12, muted)}</g>${fragments}</svg>`;
+  const headingRight = width - OVERVIEW_PADDING - (stats.length - 1) * 88 - 90;
+  const header =
+    text(OVERVIEW_PADDING, 44, "CONTRIBFOLIO · SELECTED WORK", {
+      size: 11,
+      weight: 600,
+      fill: "mt",
+      spacing: 1.2,
+    }) +
+    text(
+      OVERVIEW_PADDING,
+      80,
+      lines(
+        document.heading,
+        Math.floor((headingRight - OVERVIEW_PADDING) / 14),
+      )[0],
+      { size: 26, weight: 700 },
+    ) +
+    text(
+      OVERVIEW_PADDING,
+      106,
+      `Public contributions · Snapshot ${formatDate(document.fetchedAt)} (UTC)${document.partial ? " · Partial collection" : ""}`,
+      { size: 13, fill: "mt" },
+    ) +
+    statsMarkup +
+    `<line x1="${OVERVIEW_PADDING}" y1="128.5" x2="${width - OVERVIEW_PADDING}" y2="128.5" class="ln" stroke="${palette.light.ln}"/>`;
+  const fragments = placed
+    .map(
+      (fragment) =>
+        `<svg x="${OVERVIEW_PADDING}" y="${fragment.y}" width="${README_CARD_WIDTH}" height="${fragment.height}" viewBox="0 0 ${README_CARD_WIDTH} ${fragment.height}">${fragment.body}</svg>`,
+    )
+    .join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img"><title>${escapeXml(document.heading)}</title><desc>Selected public contributions. Projects: ${document.groups.length}. PRs: ${prs.length}. Issues: ${issues}.</desc>${styleBlock(scheme)}<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="16" class="cv ln" fill="${palette.light.cv}" stroke="${palette.light.ln}"/><g font-family="${FONT}">${header}${fragments}</g></svg>`;
 }
 
 export function cardImageUrl(

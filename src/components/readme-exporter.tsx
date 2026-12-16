@@ -1,19 +1,37 @@
 "use client";
 
-import { ArrowDown, ArrowUp, LoaderCircle, Plus, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  LoaderCircle,
+  Moon,
+  Plus,
+  RotateCw,
+  Search,
+  Sun,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ContributionStatus } from "@/components/contribution-status";
+import {
+  ContributionStatus,
+  Octicon,
+  StatusIcon,
+} from "@/components/contribution-status";
 import { ReadmePreview } from "@/components/readme-preview";
 import { CopyCodeBlock } from "@/components/copy-code-block";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import type { ApiFailureResponse } from "@/lib/github/api-error";
+  ApiRequestError,
+  requestApi,
+  useApiResource,
+  type ResourceSpec,
+} from "@/lib/client/api-resource";
 import type { ContributionItem } from "@/lib/github/contributions";
 import {
   createReadmeDocument,
@@ -27,7 +45,6 @@ import {
   PORTFOLIO_TITLE_LIMIT,
   repositoryName,
   selectionFor,
-  type PortfolioApiResponse,
   type PortfolioData,
   type PortfolioSelection,
 } from "@/lib/github/portfolio";
@@ -38,105 +55,133 @@ import {
   renderActionReadme,
   type ReadmeLayout,
 } from "@/lib/github/readme-action";
+import { cn } from "@/lib/utils";
 
 const inputStyle =
-  "h-11 w-full rounded-md border bg-background px-3 text-base focus-visible:outline-2 focus-visible:outline-ring";
-type ExportState =
-  | { kind: "idle" | "loading" }
-  | { kind: "error"; message: string }
-  | { kind: "ready"; data: PortfolioData; actionRef: string };
+  "h-10 w-full rounded-lg border bg-background px-3 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring";
+const inlineInput =
+  "w-full rounded-md border border-transparent bg-transparent px-2 py-1 -mx-2 outline-none transition-colors placeholder:text-muted-foreground hover:border-border focus-visible:border-ring focus-visible:bg-background";
+
+type PortfolioResource = { portfolio: PortfolioData; actionRef: string };
+
+const PORTFOLIO: ResourceSpec<PortfolioResource> = {
+  timeoutMs: 25_000,
+  fallback: "README 자료를 불러오지 못했어요. 잠시 후 다시 시도해주세요.",
+  select: (payload) =>
+    payload && typeof payload === "object" && "portfolio" in payload
+      ? {
+          portfolio: payload.portfolio as PortfolioData,
+          actionRef:
+            ("actionRef" in payload && typeof payload.actionRef === "string"
+              ? payload.actionRef
+              : "") || DEFAULT_ACTION_REF,
+        }
+      : undefined,
+};
+
+const ISSUE: ResourceSpec<ContributionItem> = {
+  timeoutMs: 15_000,
+  fallback: "Issue를 불러오지 못했어요. 잠시 후 다시 시도해주세요.",
+  select: (payload) =>
+    payload && typeof payload === "object" && "issue" in payload
+      ? (payload.issue as ContributionItem)
+      : undefined,
+};
+
+const STEPS = [
+  { id: "select", label: "기여 선택" },
+  { id: "edit", label: "내용 편집" },
+  { id: "preview", label: "미리보기" },
+  { id: "install", label: "설치하기" },
+] as const;
+type StepId = (typeof STEPS)[number]["id"];
 
 export function ReadmeExporter({ username }: { username: string }) {
-  const [state, setState] = useState<ExportState>({ kind: "idle" });
-  const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
-  async function load() {
-    active.current?.abort();
-    const controller = new AbortController();
-    active.current = controller;
-    const timeout = setTimeout(() => controller.abort("timeout"), 25_000);
-    setState({ kind: "loading" });
-    try {
-      const response = await fetch(
-        `/api/github/users/${encodeURIComponent(username)}/portfolio`,
-        { signal: controller.signal, cache: "no-store" },
-      );
-      const payload: PortfolioApiResponse = await response.json();
-      if (controller.signal.aborted) {
-        if (controller.signal.reason === "timeout") throw new Error();
-        return;
-      }
-      if ("error" in payload)
-        setState({
-          kind: "error",
-          message:
-            payload.error.message +
-            (payload.error.retryAfterSeconds
-              ? ` (약 ${Math.ceil(payload.error.retryAfterSeconds / 60)}분 후 재시도)`
-              : ""),
-        });
-      else if (response.ok)
-        setState({
-          kind: "ready",
-          data: payload.portfolio,
-          actionRef: payload.actionRef || DEFAULT_ACTION_REF,
-        });
-      else throw new Error();
-    } catch {
-      if (!controller.signal.aborted || controller.signal.reason === "timeout")
-        setState({
-          kind: "error",
-          message:
-            "README 자료를 불러오지 못했어요. 잠시 후 다시 시도해주세요.",
-        });
-    } finally {
-      clearTimeout(timeout);
-      if (active.current === controller) active.current = null;
-    }
-  }
+  const [attempt, setAttempt] = useState(0);
+  const resource = useApiResource(
+    `/api/github/users/${encodeURIComponent(username)}/portfolio`,
+    attempt,
+    PORTFOLIO,
+  );
+
+  if (resource.data)
+    return (
+      <PortfolioEditor
+        data={resource.data.portfolio}
+        actionRef={resource.data.actionRef}
+      />
+    );
+  if (resource.error)
+    return (
+      <div
+        role="alert"
+        className="flex flex-col items-center rounded-xl border bg-card px-6 py-14 text-center"
+      >
+        <TriangleAlert aria-hidden="true" className="size-5 text-destructive" />
+        <p className="mt-3 max-w-md text-sm leading-6 text-muted-foreground">
+          {resource.error.message}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-5"
+          onClick={() => setAttempt((value) => value + 1)}
+        >
+          <RotateCw aria-hidden="true" className="size-4" />
+          다시 시도
+        </Button>
+      </div>
+    );
   return (
-    <Card aria-label="README 포트폴리오 만들기">
-      <CardHeader>
-        <CardTitle className="text-2xl">기여를 README 포트폴리오로</CardTitle>
-        <CardDescription>
-          같은 저장소의 PR과 Issue를 묶고, 클릭하면 원문으로 이동하는 카드를
-          만들어요.
-        </CardDescription>
-      </CardHeader>
-      {state.kind === "ready" ? (
-        <PortfolioEditor data={state.data} actionRef={state.actionRef} />
-      ) : (
-        <CardContent className="space-y-4">
-          <p className="text-sm leading-6 text-muted-foreground">
-            대표 PR과 관련 Issue를 선택하고 Actions 설정을 한 번 등록하세요.
-            카드 이미지가 내 저장소에 자동으로 저장되고 매일 갱신돼요.
-          </p>
-          {state.kind === "error" && (
-            <p role="alert" className="text-sm text-destructive">
-              {state.message}
-            </p>
-          )}
-          {state.kind === "loading" && (
-            <p role="status" className="text-sm text-muted-foreground">
-              공개 기여를 불러오고 있어요.
-            </p>
-          )}
-          <Button
-            type="button"
-            onClick={() => void load()}
-            disabled={state.kind === "loading"}
-          >
-            {state.kind === "loading" && (
-              <LoaderCircle
-                aria-hidden="true"
-                className="size-4 animate-spin"
-              />
-            )}
-            {state.kind === "error" ? "README 자료 다시 조회" : "README 만들기"}
-          </Button>
-        </CardContent>
-      )}
-    </Card>
+    <p
+      role="status"
+      className="flex items-center justify-center gap-2 rounded-xl border bg-card px-6 py-14 text-sm text-muted-foreground"
+    >
+      <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+      README에 넣을 공개 기여를 불러오고 있어요.
+    </p>
+  );
+}
+
+function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string; icon?: typeof Sun }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex rounded-lg border bg-card p-1"
+    >
+      {options.map(({ value: option, label: text, icon: Icon }) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={value === option}
+          onClick={() => onChange(option)}
+          className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-white/10 aria-pressed:font-medium aria-pressed:text-foreground"
+        >
+          {Icon && <Icon aria-hidden="true" className="size-3.5" />}
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function StepHeading({ title, body }: { title: string; body: string }) {
+  return (
+    <div>
+      <h3 className="text-base font-semibold">{title}</h3>
+      <p className="mt-1 text-sm leading-6 text-muted-foreground">{body}</p>
+    </div>
   );
 }
 
@@ -148,6 +193,8 @@ function PortfolioEditor({
   actionRef: string;
 }) {
   const prefix = useId();
+  const top = useRef<HTMLDivElement>(null);
+  const [step, setStep] = useState<StepId>("select");
   const [selections, setSelections] = useState<PortfolioSelection[]>(() =>
     getDefaultSelections(data),
   );
@@ -158,6 +205,7 @@ function PortfolioEditor({
     data.prs.items.some((item) => item.merged === true),
   );
   const [layout, setLayout] = useState<ReadmeLayout>("linked");
+  const [scheme, setScheme] = useState<"light" | "dark">("dark");
   const source = {
     ...data,
     issues: {
@@ -175,7 +223,7 @@ function PortfolioEditor({
     (item) => parseContributionId(item.id).kind === "pr",
   ).length;
   const selectedIssues = selections.length - selectedPrs;
-  const document = selectedPrs
+  const readme = selectedPrs
     ? createReadmeDocument(source, selections, heading)
     : null;
   const candidates = data.prs.items.filter(
@@ -191,14 +239,21 @@ function PortfolioEditor({
   let code = "";
   let workflow = "";
   let codeError = "";
-  if (document) {
+  if (readme) {
     try {
-      code = renderActionReadme(document, layout);
-      workflow = renderActionWorkflow(document, actionRef);
+      code = renderActionReadme(readme, layout);
+      workflow = renderActionWorkflow(readme, actionRef);
     } catch (error) {
       codeError =
         error instanceof Error ? error.message : "공유 코드를 만들지 못했어요.";
     }
+  }
+  const stepIndex = STEPS.findIndex((item) => item.id === step);
+
+  function goTo(next: StepId) {
+    setStep(next);
+    if (top.current && top.current.getBoundingClientRect().top < 64)
+      top.current.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   function update(next: PortfolioSelection[]) {
     setSelections(pruneIssueSelections(next));
@@ -213,6 +268,13 @@ function PortfolioEditor({
         : selectedIssues < PORTFOLIO_ISSUE_LIMIT
     )
       update([...selections, selectionFor(item)]);
+  }
+  function edit(id: string, field: "title" | "description", value: string) {
+    update(
+      selections.map((item) =>
+        item.id === id ? { ...item, [field]: value } : item,
+      ),
+    );
   }
   function moveEntry(id: string, offset: number) {
     const target = parseContributionId(id);
@@ -230,7 +292,7 @@ function PortfolioEditor({
     update(next);
   }
   function moveGroup(index: number, offset: number) {
-    const groups = [...document!.groups];
+    const groups = [...readme!.groups];
     [groups[index], groups[index + offset]] = [
       groups[index + offset],
       groups[index],
@@ -269,388 +331,514 @@ function PortfolioEditor({
     });
   }
 
+  if (data.prs.items.length === 0)
+    return (
+      <p
+        role="status"
+        className="rounded-xl border border-dashed bg-card/50 px-6 py-14 text-center text-sm leading-6 text-muted-foreground"
+      >
+        수집된 외부 PR이 없어 아직 README를 만들 수 없어요.
+      </p>
+    );
+
   return (
-    <CardContent className="min-w-0 space-y-8">
-      {data.prs.items.length === 0 ? (
-        <p
-          role="status"
-          className="rounded-lg bg-secondary/50 p-4 text-sm leading-6"
-        >
-          수집된 외부 PR이 없어 아직 README를 만들 수 없어요.
-        </p>
-      ) : (
-        <>
-          <div className="space-y-3">
-            <h3 className="text-lg font-semibold">1. 대표 PR 선택</h3>
-            <p className="text-sm leading-6 text-muted-foreground">
-              수집한 최신 PR {data.prs.items.length}건 중에서 골라요.{" "}
-              {data.prs.coverage.status === "partial" &&
-                "전체 활동 중 일부만 수집됐어요. "}
-              카드는 저장소별로 묶고, 숫자는 선택한 기여만 집계해요.
-            </p>
-            <label htmlFor={`${prefix}-search`} className="sr-only">
-              포트폴리오 PR 검색
-            </label>
-            <input
-              id={`${prefix}-search`}
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="저장소 이름·PR 제목으로 검색"
-              className={inputStyle}
-            />
-            <div className="flex flex-wrap justify-between gap-3 text-sm">
-              <label className="flex items-center gap-2">
+    <div ref={top} className="min-w-0 scroll-mt-32 space-y-6">
+      <nav aria-label="README 만들기 단계">
+        <ol className="scrollbar-thin flex items-center gap-1 overflow-x-auto pb-1">
+          {STEPS.map(({ id, label }, index) => {
+            const current = step === id;
+            const done = index < stepIndex;
+            return (
+              <li key={id} className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  aria-current={current ? "step" : undefined}
+                  disabled={index > 0 && !readme}
+                  onClick={() => goTo(id)}
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-full py-1.5 pr-3.5 pl-1.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40",
+                    current
+                      ? "bg-secondary font-medium text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex size-6 items-center justify-center rounded-full border text-xs tabular-nums",
+                      current &&
+                        "border-foreground bg-foreground text-background",
+                      done && "border-merged/60 bg-merged/15 text-merged",
+                    )}
+                  >
+                    {done ? (
+                      <Check aria-hidden="true" className="size-3.5" />
+                    ) : (
+                      index + 1
+                    )}
+                  </span>
+                  {label}
+                </button>
+                {index < STEPS.length - 1 && (
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 text-muted-foreground/50"
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+
+      {step === "select" && (
+        <section aria-label="대표 PR 선택" className="space-y-4">
+          <StepHeading
+            title="README에 보여줄 PR을 골라요"
+            body={`수집한 최신 PR ${data.prs.items.length}건 중 최대 ${PORTFOLIO_SELECTION_LIMIT}개를 고를 수 있어요. 카드는 저장소별로 묶이고, 숫자는 선택한 기여만 집계해요.${data.prs.coverage.status === "partial" ? " 전체 활동 중 일부만 수집됐어요." : ""}`}
+          />
+          <div className="overflow-hidden rounded-xl border bg-card">
+            <div className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <label htmlFor={`${prefix}-search`} className="sr-only">
+                  포트폴리오 PR 검색
+                </label>
+                <input
+                  id={`${prefix}-search`}
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="저장소 이름·PR 제목으로 검색"
+                  className={cn(inputStyle, "pl-9")}
+                />
+              </div>
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm text-muted-foreground select-none">
                 <input
                   type="checkbox"
+                  role="switch"
                   checked={mergedOnly}
                   onChange={(event) => setMergedOnly(event.target.checked)}
-                  className="size-4 accent-primary"
+                  className="peer sr-only"
                 />
-                병합된 PR만 보기
+                <span
+                  aria-hidden="true"
+                  className="relative h-5 w-9 rounded-full bg-secondary transition-colors peer-checked:bg-merged peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-foreground after:transition-transform peer-checked:after:translate-x-4"
+                />
+                병합된 PR만
               </label>
-              <p role="status">
-                PR {selectedPrs} / 6개 · Issue {selectedIssues} / 6개 선택
-              </p>
             </div>
-            <div className="max-h-80 space-y-4 overflow-y-auto rounded-lg border p-3">
+            <p
+              role="status"
+              className="flex justify-between border-b bg-secondary/30 px-4 py-2 text-xs text-muted-foreground tabular-nums"
+            >
+              <span>
+                PR {selectedPrs} / {PORTFOLIO_SELECTION_LIMIT} 선택
+              </span>
+              <span>
+                관련 Issue {selectedIssues} / {PORTFOLIO_ISSUE_LIMIT}
+              </span>
+            </p>
+            <div className="scrollbar-thin max-h-[30rem] overflow-y-auto">
               {repositories.length === 0 && (
-                <p className="p-2 text-sm text-muted-foreground">
+                <p className="px-4 py-10 text-center text-sm text-muted-foreground">
                   현재 조건의 PR이 없어요. 검색어나 병합 필터를 바꿔보세요.
                 </p>
               )}
               {repositories.map((repository) => (
-                <fieldset key={repository} className="space-y-2">
-                  <legend className="mb-2 px-1 text-sm font-semibold">
+                <div
+                  key={repository}
+                  role="group"
+                  aria-labelledby={`${prefix}-${repository}`}
+                >
+                  <p
+                    id={`${prefix}-${repository}`}
+                    className="sticky top-0 z-10 flex items-center gap-2 border-b bg-card/95 px-4 py-2 text-xs font-semibold text-muted-foreground backdrop-blur"
+                  >
+                    <Octicon name="repo" className="size-3.5" />
                     {repositoryName(repository)}
-                  </legend>
-                  {candidates
-                    .filter(
-                      (item) => item.repository.toLowerCase() === repository,
-                    )
-                    .map((item) => {
-                      const checked = selections.some(
-                        (selected) => selected.id === item.id,
-                      );
-                      return (
-                        <label
-                          key={item.id}
-                          className="flex cursor-pointer items-start gap-3 rounded-md bg-secondary/40 p-3 has-checked:ring-1 has-checked:ring-ring has-disabled:opacity-50"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            disabled={!checked && selectedPrs >= 6}
-                            onChange={() => toggle(item)}
-                            aria-label={`${repositoryName(item.repository)} PR #${item.number} 선택`}
-                            className="mt-1 size-4 shrink-0 accent-primary"
-                          />
-                          <span className="min-w-0 space-y-1">
-                            <span className="flex flex-wrap items-center gap-3">
-                              <span className="text-xs text-muted-foreground">
-                                PR #{item.number}
+                  </p>
+                  <ul className="divide-y border-b last:border-b-0">
+                    {candidates
+                      .filter(
+                        (item) => item.repository.toLowerCase() === repository,
+                      )
+                      .map((item) => {
+                        const checked = selections.some(
+                          (selected) => selected.id === item.id,
+                        );
+                        return (
+                          <li key={item.id}>
+                            <label className="flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-secondary/40 has-checked:bg-merged/[0.06] has-disabled:cursor-not-allowed has-disabled:opacity-50">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={
+                                  !checked &&
+                                  selectedPrs >= PORTFOLIO_SELECTION_LIMIT
+                                }
+                                onChange={() => toggle(item)}
+                                aria-label={`${repositoryName(item.repository)} PR #${item.number} 선택`}
+                                className="mt-1 size-4 shrink-0 accent-merged"
+                              />
+                              <StatusIcon item={item} className="mt-1" />
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-sm leading-6 break-words">
+                                  {item.title}
+                                </span>
+                                <span className="text-xs text-muted-foreground tabular-nums">
+                                  #{item.number} ·{" "}
+                                  {item.createdAt
+                                    .slice(0, 10)
+                                    .replaceAll("-", ".")}
+                                </span>
                               </span>
-                              <ContributionStatus item={item} />
-                            </span>
-                            <span className="block text-sm leading-6 break-words">
-                              {item.title}
-                            </span>
-                          </span>
-                        </label>
-                      );
-                    })}
-                </fieldset>
+                            </label>
+                          </li>
+                        );
+                      })}
+                  </ul>
+                </div>
               ))}
             </div>
           </div>
+        </section>
+      )}
 
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold">2. 저장소별 기여 편집</h3>
-            <label
-              htmlFor={`${prefix}-heading`}
-              className="block space-y-2 text-sm font-medium"
+      {step === "edit" && readme && (
+        <section aria-label="저장소별 기여 편집" className="space-y-4">
+          <StepHeading
+            title="카드에 표시할 내용을 다듬어요"
+            body="제목을 바꾸거나 한 줄 설명을 붙일 수 있어요. 화살표로 순서를 바꾸고, 저장소마다 관련 Issue를 함께 보여줄 수 있어요."
+          />
+          <label
+            htmlFor={`${prefix}-heading`}
+            className="block space-y-2 text-sm font-medium"
+          >
+            <span>포트폴리오 제목</span>
+            <input
+              id={`${prefix}-heading`}
+              value={heading}
+              maxLength={48}
+              onChange={(event) => setHeading(event.target.value)}
+              className={inputStyle}
+            />
+          </label>
+          {readme.groups.map((group, groupIndex) => (
+            <section
+              key={group.repository}
+              aria-label={`${group.name} 기여 편집`}
+              className="overflow-hidden rounded-xl border bg-card"
             >
-              <span>포트폴리오 제목</span>
-              <input
-                id={`${prefix}-heading`}
-                value={heading}
-                maxLength={48}
-                onChange={(event) => {
-                  setHeading(event.target.value);
-                }}
-                className={inputStyle}
-              />
-            </label>
-            {document?.groups.map((group, groupIndex) => (
-              <section
-                key={group.repository}
-                aria-label={`${group.name} 기여 편집`}
-                className="space-y-5 rounded-xl border bg-background/40 p-4 sm:p-5"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <a
-                    href={group.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-w-0 text-lg font-semibold break-all underline-offset-4 hover:underline"
+              <header className="flex items-center gap-3 border-b px-4 py-3">
+                <span className="flex size-8 items-center justify-center rounded-lg border bg-secondary">
+                  <Octicon
+                    name="repo"
+                    className="size-3.5 text-muted-foreground"
+                  />
+                </span>
+                <a
+                  href={group.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-w-0 truncate text-sm font-semibold underline-offset-4 hover:underline"
+                >
+                  {group.repository}
+                </a>
+                <div className="ml-auto flex shrink-0 gap-0.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    aria-label={`${groupIndex + 1}번째 저장소 위로 이동`}
+                    disabled={groupIndex === 0}
+                    onClick={() => moveGroup(groupIndex, -1)}
                   >
-                    {group.name} ↗
-                  </a>
-                  <div className="flex gap-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`${groupIndex + 1}번째 저장소 위로 이동`}
-                      disabled={groupIndex === 0}
-                      onClick={() => moveGroup(groupIndex, -1)}
-                    >
-                      <ArrowUp aria-hidden="true" className="size-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`${groupIndex + 1}번째 저장소 아래로 이동`}
-                      disabled={groupIndex === document.groups.length - 1}
-                      onClick={() => moveGroup(groupIndex, 1)}
-                    >
-                      <ArrowDown aria-hidden="true" className="size-4" />
-                    </Button>
-                  </div>
+                    <ArrowUp aria-hidden="true" className="size-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    aria-label={`${groupIndex + 1}번째 저장소 아래로 이동`}
+                    disabled={groupIndex === readme.groups.length - 1}
+                    onClick={() => moveGroup(groupIndex, 1)}
+                  >
+                    <ArrowDown aria-hidden="true" className="size-4" />
+                  </Button>
                 </div>
-                {[group.prs, group.issues].map((items, kindIndex) => (
-                  <div key={kindIndex} className="space-y-3">
-                    {items.map((entry, entryIndex) => {
-                      const selection = selections.find(
-                        (item) => item.id === entry.id,
-                      )!;
-                      const label = `${entry.kind === "pr" ? "PR" : "Issue"} #${entry.number}`;
-                      return (
-                        <div
-                          key={entry.id}
-                          className="space-y-3 rounded-lg border bg-card p-3"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
+              </header>
+              <ul className="divide-y">
+                {[group.prs, group.issues].flatMap((items) =>
+                  items.map((entry, entryIndex) => {
+                    const selection = selections.find(
+                      (item) => item.id === entry.id,
+                    )!;
+                    const label = `${entry.kind === "pr" ? "PR" : "Issue"} #${entry.number}`;
+                    return (
+                      <li key={entry.id} className="flex gap-3 px-4 py-3">
+                        <StatusIcon item={entry} className="mt-1.5" />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                             <a
                               href={entry.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-sm underline-offset-4 hover:underline"
+                              className="inline-flex items-center gap-0.5 underline-offset-4 hover:text-foreground hover:underline"
                             >
-                              {label} ↗
+                              {entry.kind === "issue" && "관련 "}
+                              {label}
+                              <ArrowUpRight
+                                aria-hidden="true"
+                                className="size-3"
+                              />
                             </a>
                             <ContributionStatus item={entry} />
-                            <div className="flex gap-1">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`${label} 위로 이동`}
-                                disabled={entryIndex === 0}
-                                onClick={() => moveEntry(entry.id, -1)}
-                              >
-                                <ArrowUp
-                                  aria-hidden="true"
-                                  className="size-4"
-                                />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`${label} 아래로 이동`}
-                                disabled={entryIndex === items.length - 1}
-                                onClick={() => moveEntry(entry.id, 1)}
-                              >
-                                <ArrowDown
-                                  aria-hidden="true"
-                                  className="size-4"
-                                />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`${label} 선택 해제`}
-                                onClick={() =>
-                                  update(
-                                    selections.filter(
-                                      (item) => item.id !== entry.id,
-                                    ),
-                                  )
-                                }
-                              >
-                                <X aria-hidden="true" className="size-4" />
-                              </Button>
-                            </div>
                           </div>
-                          <label className="block space-y-2 text-sm">
-                            <span>{label} 표시 제목</span>
-                            <input
-                              value={selection.title}
-                              maxLength={PORTFOLIO_TITLE_LIMIT}
-                              onChange={(event) =>
-                                update(
-                                  selections.map((item) =>
-                                    item.id === entry.id
-                                      ? { ...item, title: event.target.value }
-                                      : item,
-                                  ),
-                                )
-                              }
-                              className={inputStyle}
-                            />
-                          </label>
-                          <label className="block space-y-2 text-sm">
-                            <span>{label} 기여 설명 (선택)</span>
-                            <input
-                              value={selection.description}
-                              maxLength={PORTFOLIO_DESCRIPTION_LIMIT}
-                              onChange={(event) =>
-                                update(
-                                  selections.map((item) =>
-                                    item.id === entry.id
-                                      ? {
-                                          ...item,
-                                          description: event.target.value,
-                                        }
-                                      : item,
-                                  ),
-                                )
-                              }
-                              placeholder="함께 보여줄 설명을 적어주세요"
-                              className={inputStyle}
-                            />
-                          </label>
+                          <input
+                            aria-label={`${label} 표시 제목`}
+                            value={selection.title}
+                            maxLength={PORTFOLIO_TITLE_LIMIT}
+                            onChange={(event) =>
+                              edit(entry.id, "title", event.target.value)
+                            }
+                            className={cn(inlineInput, "text-sm font-medium")}
+                          />
+                          <input
+                            aria-label={`${label} 기여 설명 (선택)`}
+                            value={selection.description}
+                            maxLength={PORTFOLIO_DESCRIPTION_LIMIT}
+                            onChange={(event) =>
+                              edit(entry.id, "description", event.target.value)
+                            }
+                            placeholder="+ 한 줄 설명 추가 (선택)"
+                            className={cn(
+                              inlineInput,
+                              "text-sm text-muted-foreground",
+                            )}
+                          />
                         </div>
-                      );
-                    })}
-                  </div>
-                ))}
-                <RepositoryIssues
-                  username={data.username}
-                  repository={group.repository}
-                  issues={source.issues.items.filter(
-                    (item) =>
-                      item.repository.toLowerCase() ===
-                      group.repository.toLowerCase(),
-                  )}
-                  selected={selections.map((item) => item.id)}
-                  full={selectedIssues >= PORTFOLIO_ISSUE_LIMIT}
-                  unavailable={data.issues.coverage.status === "unavailable"}
-                  onToggle={toggle}
-                  onAdd={addIssue}
-                />
-              </section>
-            ))}
-            {!document && (
-              <p className="text-sm text-muted-foreground">
-                저장소 카드를 만들려면 PR을 하나 이상 선택해주세요.
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold">3. README 카드 미리보기</h3>
-            <div
-              role="group"
-              aria-label="README 이미지 삽입 방식"
-              className="flex flex-wrap gap-2"
-            >
-              <Button
-                type="button"
-                variant={layout === "linked" ? "default" : "outline"}
-                aria-pressed={layout === "linked"}
-                onClick={() => setLayout("linked")}
-              >
-                카드별 원문 링크
-              </Button>
-              <Button
-                type="button"
-                variant={layout === "overview" ? "default" : "outline"}
-                aria-pressed={layout === "overview"}
-                onClick={() => setLayout("overview")}
-              >
-                전체 이미지 한 장
-              </Button>
-            </div>
-            {document && <ReadmePreview document={document} layout={layout} />}
-            <p className="text-sm leading-6 text-muted-foreground">
-              {layout === "linked"
-                ? "저장소와 PR·Issue 카드를 누르면 해당 원문으로 이동해요."
-                : "전체 포트폴리오를 한 장의 이미지로 표시해요. 카드별 원문 링크가 필요하면 위의 카드별 원문 링크 방식을 선택하세요."}{" "}
-              병합된 PR은 GitHub 공식 보라색 아이콘으로 표시해요.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold">
-              4. GitHub Actions 한 번 설정하기
-            </h3>
-            <p className="text-sm leading-6 text-muted-foreground">
-              프로필 저장소{" "}
-              <code>
-                {data.username}/{data.username}
-              </code>
-              에 <code>{ACTION_WORKFLOW_PATH}</code> 파일을 만들고 아래 코드를
-              붙여 넣으세요. GitHub가 자동으로 발급하는 토큰을 사용하므로 개인
-              토큰을 따로 입력할 필요 없어요.
-            </p>
-            {codeError && (
-              <p role="alert" className="text-sm text-destructive">
-                {codeError}
-              </p>
-            )}
-            <CopyCodeBlock
-              id={`${prefix}-workflow`}
-              label="GitHub Actions YAML 코드"
-              buttonLabel="Actions 코드 복사"
-              value={workflow}
-              rows={10}
-            />
-            <p className="text-sm leading-6 text-muted-foreground">
-              저장한 뒤{" "}
-              <a
-                href={`https://github.com/${data.username}/${data.username}/actions`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline underline-offset-4"
-              >
-                Actions
-              </a>
-              에서 <strong>Update contribfolio cards → Run workflow</strong>를
-              한 번 실행하세요. 이후에는 매일 자동으로 카드 이미지를 생성하고
-              저장소에 저장해요.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold">
-              5. README에 이미지 코드 붙여 넣기
-            </h3>
-            <p className="text-sm leading-6 text-muted-foreground">
-              첫 Actions 실행이 끝나면 아래 코드를 프로필 저장소의{" "}
-              <code>README.md</code>에 붙여 넣으세요. 이미지를 다운로드하거나
-              직접 업로드할 필요 없어요.
-            </p>
-            <CopyCodeBlock
-              id={`${prefix}-code`}
-              label="README Markdown 코드"
-              buttonLabel="README 코드 복사"
-              value={code}
-              rows={layout === "overview" ? 2 : 9}
-            />
-            <p className="text-sm leading-6 text-muted-foreground">
-              GitHub의 Preview에서 카드를 확인하세요. 코드를 코드 블록으로
-              감싸지 마세요. 표시할 PR이나 설명을 바꾸면 Actions YAML도 새
-              코드로 교체하세요. 이미지는 내 저장소의{" "}
-              <code>profile-contribfolio/</code>에 보관돼요.
-            </p>
-          </div>
-        </>
+                        <div className="flex shrink-0 items-start gap-0.5">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            aria-label={`${label} 위로 이동`}
+                            disabled={entryIndex === 0}
+                            onClick={() => moveEntry(entry.id, -1)}
+                          >
+                            <ArrowUp aria-hidden="true" className="size-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            aria-label={`${label} 아래로 이동`}
+                            disabled={entryIndex === items.length - 1}
+                            onClick={() => moveEntry(entry.id, 1)}
+                          >
+                            <ArrowDown aria-hidden="true" className="size-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            aria-label={`${label} 선택 해제`}
+                            onClick={() =>
+                              update(
+                                selections.filter(
+                                  (item) => item.id !== entry.id,
+                                ),
+                              )
+                            }
+                          >
+                            <X aria-hidden="true" className="size-4" />
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  }),
+                )}
+              </ul>
+              <RepositoryIssues
+                username={data.username}
+                repository={group.repository}
+                issues={source.issues.items.filter(
+                  (item) =>
+                    item.repository.toLowerCase() ===
+                    group.repository.toLowerCase(),
+                )}
+                selected={selections.map((item) => item.id)}
+                full={selectedIssues >= PORTFOLIO_ISSUE_LIMIT}
+                unavailable={data.issues.coverage.status === "unavailable"}
+                onToggle={toggle}
+                onAdd={addIssue}
+              />
+            </section>
+          ))}
+        </section>
       )}
-    </CardContent>
+
+      {step === "preview" && readme && (
+        <section aria-label="README 카드 미리보기" className="space-y-4">
+          <StepHeading
+            title="GitHub에서 보일 모습을 확인해요"
+            body="카드는 방문자의 GitHub 테마(라이트·다크)에 맞춰 색이 바뀌어요. 병합된 PR은 보라색, 열린 PR·Issue는 초록색으로 표시돼요."
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Segmented
+              label="README 이미지 삽입 방식"
+              value={layout}
+              onChange={setLayout}
+              options={[
+                { value: "linked", label: "카드별 원문 링크" },
+                { value: "overview", label: "전체 이미지 한 장" },
+              ]}
+            />
+            <Segmented
+              label="미리보기 테마"
+              value={scheme}
+              onChange={setScheme}
+              options={[
+                { value: "light", label: "Light", icon: Sun },
+                { value: "dark", label: "Dark", icon: Moon },
+              ]}
+            />
+          </div>
+          <ReadmePreview document={readme} layout={layout} scheme={scheme} />
+          <p className="text-xs leading-5 text-muted-foreground">
+            {layout === "linked"
+              ? "저장소와 PR·Issue 카드를 누르면 각각의 원문으로 이동해요."
+              : "포트폴리오 전체를 이미지 한 장으로 넣어요. 카드별 원문 링크가 필요하면 '카드별 원문 링크'를 선택하세요."}
+          </p>
+        </section>
+      )}
+
+      {step === "install" && readme && (
+        <section aria-label="GitHub Actions 설치" className="space-y-4">
+          <StepHeading
+            title="프로필 저장소에 한 번만 설정해요"
+            body="GitHub가 자동으로 발급하는 토큰을 쓰므로 개인 토큰을 입력할 필요 없어요."
+          />
+          {codeError && (
+            <p role="alert" className="text-sm text-destructive">
+              {codeError}
+            </p>
+          )}
+          <ol className="space-y-6">
+            <li className="relative space-y-3 pl-10">
+              <span className="absolute top-0 left-0 flex size-7 items-center justify-center rounded-full border bg-card text-xs font-semibold">
+                1
+              </span>
+              <p className="pt-0.5 text-sm leading-6">
+                <a
+                  href={`https://github.com/${data.username}/${data.username}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium underline underline-offset-4"
+                >
+                  {data.username}/{data.username}
+                </a>{" "}
+                저장소에{" "}
+                <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">
+                  {ACTION_WORKFLOW_PATH}
+                </code>{" "}
+                파일을 만들고 아래 코드를 붙여 넣으세요.
+              </p>
+              <CopyCodeBlock
+                id={`${prefix}-workflow`}
+                label="GitHub Actions YAML 코드"
+                filename={ACTION_WORKFLOW_PATH}
+                buttonLabel="Actions 코드 복사"
+                value={workflow}
+                rows={10}
+              />
+            </li>
+            <li className="relative space-y-3 pl-10">
+              <span className="absolute top-0 left-0 flex size-7 items-center justify-center rounded-full border bg-card text-xs font-semibold">
+                2
+              </span>
+              <p className="pt-0.5 text-sm leading-6">
+                <a
+                  href={`https://github.com/${data.username}/${data.username}/actions`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium underline underline-offset-4"
+                >
+                  Actions
+                </a>
+                에서 <strong>Update contribfolio cards → Run workflow</strong>를
+                한 번 실행하세요. 이후에는 매일 자동으로 카드 이미지를 만들어{" "}
+                <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">
+                  profile-contribfolio/
+                </code>
+                에 저장해요.
+              </p>
+            </li>
+            <li className="relative space-y-3 pl-10">
+              <span className="absolute top-0 left-0 flex size-7 items-center justify-center rounded-full border bg-card text-xs font-semibold">
+                3
+              </span>
+              <p className="pt-0.5 text-sm leading-6">
+                첫 실행이 끝나면 아래 코드를{" "}
+                <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">
+                  README.md
+                </code>
+                에 붙여 넣으세요. 코드 블록으로 감싸지 말고 그대로 넣어야 카드가
+                보여요.
+              </p>
+              <CopyCodeBlock
+                id={`${prefix}-code`}
+                label="README Markdown 코드"
+                filename="README.md"
+                buttonLabel="README 코드 복사"
+                value={code}
+                rows={layout === "overview" ? 2 : 9}
+              />
+              <p className="text-xs leading-5 text-muted-foreground">
+                표시할 기여나 설명을 바꾸면 Actions YAML도 새 코드로 교체하세요.
+              </p>
+            </li>
+          </ol>
+        </section>
+      )}
+
+      <div className="flex items-center justify-between border-t pt-5">
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={stepIndex === 0}
+          onClick={() => goTo(STEPS[stepIndex - 1].id)}
+          className={cn(stepIndex === 0 && "invisible")}
+        >
+          <ChevronLeft aria-hidden="true" className="size-4" />
+          이전
+        </Button>
+        {stepIndex < STEPS.length - 1 ? (
+          <Button
+            type="button"
+            disabled={!readme}
+            onClick={() => goTo(STEPS[stepIndex + 1].id)}
+          >
+            {readme
+              ? `다음: ${STEPS[stepIndex + 1].label}`
+              : "PR을 하나 이상 선택해주세요"}
+            {readme && <ArrowRight aria-hidden="true" className="size-4" />}
+          </Button>
+        ) : (
+          <span className="text-xs text-muted-foreground">
+            설정을 마치면 GitHub 프로필에서 카드를 확인하세요.
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -679,6 +867,10 @@ function RepositoryIssues({
   const [error, setError] = useState("");
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
+  const selectedCount = issues.filter((issue) =>
+    selected.includes(issue.id),
+  ).length;
+
   async function add() {
     let parsed;
     try {
@@ -691,7 +883,6 @@ function RepositoryIssues({
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
-    const timeout = setTimeout(() => controller.abort("timeout"), 15_000);
     setLoading(true);
     setError("");
     try {
@@ -699,96 +890,103 @@ function RepositoryIssues({
         repository: parsed.repository,
         number: String(parsed.number),
       });
-      const response = await fetch(
+      const issue = await requestApi(
         `/api/github/users/${encodeURIComponent(username)}/portfolio/issue?${params}`,
-        { signal: controller.signal, cache: "no-store" },
+        controller.signal,
+        ISSUE,
       );
-      const payload: { issue: ContributionItem } | ApiFailureResponse =
-        await response.json();
-      if (controller.signal.aborted) {
-        if (controller.signal.reason === "timeout") throw new Error();
-        return;
-      }
-      if ("error" in payload) setError(payload.error.message);
-      else if (response.ok) {
-        onAdd(payload.issue);
-        setUrl("");
-      } else throw new Error();
-    } catch {
-      if (!controller.signal.aborted || controller.signal.reason === "timeout")
-        setError("Issue를 불러오지 못했어요. 잠시 후 다시 시도해주세요.");
+      onAdd(issue);
+      setUrl("");
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      setError(
+        failure instanceof ApiRequestError ? failure.message : ISSUE.fallback,
+      );
     } finally {
-      clearTimeout(timeout);
-      if (!controller.signal.aborted || controller.signal.reason === "timeout")
-        setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }
+
   return (
-    <div className="space-y-3 border-t pt-4">
-      <h4 className="text-sm font-semibold">함께 보여줄 Issue 선택</h4>
-      <p className="text-xs leading-6 text-muted-foreground">
-        같은 저장소의 내 Issue를 고르거나, 다른 사람이 작성한 공개 Issue를 URL로
-        추가할 수 있어요. PR과 관련된 항목을 직접 골라주세요.
-      </p>
-      {unavailable && (
-        <p className="text-sm text-muted-foreground">
-          내 Issue 목록을 조회하지 못했어요. 공개 Issue URL로 추가할 수 있어요.
-        </p>
-      )}
-      {issues.map((issue) => (
-        <label
-          key={issue.id}
-          className="flex items-start gap-3 rounded-md bg-secondary/40 p-3"
-        >
-          <input
-            type="checkbox"
-            checked={selected.includes(issue.id)}
-            disabled={!selected.includes(issue.id) && full}
-            onChange={() => onToggle(issue)}
-            aria-label={`${repositoryName(repository)} Issue #${issue.number} 선택`}
-            className="mt-1 size-4 shrink-0 accent-primary"
-          />
-          <span className="min-w-0">
-            <span className="text-xs text-muted-foreground">
-              Issue #{issue.number}
-            </span>
-            <span className="mt-1 block text-sm leading-6 break-words">
-              {issue.title}
-            </span>
-          </span>
-        </label>
-      ))}
-      <label htmlFor={id} className="block text-sm">
-        공개 Issue URL
-      </label>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <input
-          id={id}
-          type="url"
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
-          placeholder="https://github.com/…/issues/123"
-          className={`${inputStyle} min-w-0 flex-1`}
+    <details className="group border-t bg-secondary/20">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <Plus
+          aria-hidden="true"
+          className="size-4 transition-transform group-open:rotate-45"
         />
-        <Button
-          type="button"
-          variant="outline"
-          disabled={loading || full || !url.trim()}
-          onClick={() => void add()}
-        >
-          {loading ? (
-            <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-          ) : (
-            <Plus aria-hidden="true" className="size-4" />
-          )}
-          {loading ? "조회 중" : "Issue 추가"}
-        </Button>
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
+        관련 Issue 함께 보여주기
+        {selectedCount > 0 && (
+          <span className="rounded-full bg-secondary px-2 py-0.5 text-xs text-foreground tabular-nums">
+            {selectedCount}개 선택
+          </span>
+        )}
+      </summary>
+      <div className="space-y-3 px-4 pb-4">
+        <p className="text-xs leading-5 text-muted-foreground">
+          같은 저장소의 내 Issue를 고르거나, 다른 사람이 작성한 공개 Issue를
+          URL로 추가할 수 있어요.
+          {unavailable && " 내 Issue 목록은 조회하지 못했어요."}
         </p>
-      )}
-    </div>
+        {issues.length > 0 && (
+          <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+            {issues.map((issue) => (
+              <li key={issue.id}>
+                <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-secondary/40 has-disabled:cursor-not-allowed has-disabled:opacity-50">
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(issue.id)}
+                    disabled={!selected.includes(issue.id) && full}
+                    onChange={() => onToggle(issue)}
+                    aria-label={`${repositoryName(repository)} Issue #${issue.number} 선택`}
+                    className="mt-1 size-4 shrink-0 accent-merged"
+                  />
+                  <StatusIcon item={issue} className="mt-1" />
+                  <span className="min-w-0 text-sm leading-6 break-words">
+                    {issue.title}
+                    <span className="ml-1.5 text-xs text-muted-foreground">
+                      #{issue.number}
+                    </span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <label htmlFor={id} className="sr-only">
+            공개 Issue URL
+          </label>
+          <input
+            id={id}
+            type="url"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="https://github.com/…/issues/123"
+            className={cn(inputStyle, "min-w-0 flex-1")}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading || full || !url.trim()}
+            onClick={() => void add()}
+          >
+            {loading ? (
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-4 animate-spin"
+              />
+            ) : (
+              <Plus aria-hidden="true" className="size-4" />
+            )}
+            {loading ? "조회 중" : "Issue 추가"}
+          </Button>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    </details>
   );
 }
