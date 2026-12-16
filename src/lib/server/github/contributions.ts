@@ -7,6 +7,7 @@ import {
   loadContributionCategory,
 } from "@/lib/server/github/contributions-service";
 import { getPublicGitHubProfile } from "@/lib/server/github/profile";
+import { GitHubApiError } from "@/lib/server/github/errors";
 
 const getCachedCategory = unstable_cache(
   async (username: string, kind: ContributionKind) =>
@@ -26,7 +27,11 @@ export async function getContributionSnapshot(username: string) {
   return buildContributionSnapshot(username, prs, issues);
 }
 
-export async function getPublicPrPortfolio(username: string) {
-  await getPublicGitHubProfile(username);
-  return { username, prs: await getCachedCategory(username, "pr") };
+export async function getPublicPortfolio(username: string) {
+  const snapshot = await getContributionSnapshot(username);
+  if (snapshot.prs.coverage.status === "unavailable") {
+    const error = snapshot.prs.coverage.error!;
+    throw new GitHubApiError(error.code, error.retryAfterSeconds);
+  }
+  return snapshot;
 }

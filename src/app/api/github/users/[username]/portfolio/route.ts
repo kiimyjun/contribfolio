@@ -1,4 +1,4 @@
-import { getPublicPrPortfolio } from "@/lib/server/github/contributions";
+import { getPublicPortfolio } from "@/lib/server/github/contributions";
 import { createPortfolioResponse } from "@/lib/server/github/portfolio-service";
 
 export const runtime = "nodejs";
@@ -11,6 +11,6 @@ export async function GET(
   return createPortfolioResponse(
     username,
     new URL(request.url).searchParams,
-    getPublicPrPortfolio,
+    getPublicPortfolio,
   );
 }

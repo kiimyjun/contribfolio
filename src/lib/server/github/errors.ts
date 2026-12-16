@@ -13,6 +13,16 @@ const errors = {
     status: 404,
     message: "공개 프로필을 찾을 수 없어요. 사용자명을 다시 확인해주세요.",
   },
+  ISSUE_NOT_FOUND: {
+    status: 404,
+    message:
+      "공개 Issue를 찾을 수 없어요. 같은 저장소의 Issue 주소를 확인해주세요.",
+  },
+  CONTRIBUTION_NOT_FOUND: {
+    status: 404,
+    message:
+      "공개 기여를 찾을 수 없어요. 선택한 PR의 공개 여부와 작성자를 확인해주세요.",
+  },
   ORGANIZATION_NOT_SUPPORTED: {
     status: 422,
     message:

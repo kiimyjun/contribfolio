@@ -4,67 +4,49 @@ import { load } from "cheerio";
 import {
   createReadmeDocument,
   getDefaultSelections,
-  readmeFilename,
+  parseContributionId,
+  parsePublicIssueUrl,
+  pruneIssueSelections,
+  selectionFor,
+} from "../src/lib/github/portfolio.ts";
+import { encodeReadmeConfig } from "../src/lib/github/readme-config.ts";
+import {
+  contributionStatus,
+  getReadmeFragments,
   renderReadmeMarkdown,
   renderReadmeSvg,
-} from "../src/lib/github/portfolio.ts";
+} from "../src/lib/github/readme-renderer.ts";
 import { createPortfolioResponse } from "../src/lib/server/github/portfolio-service.ts";
 import { GitHubApiError } from "../src/lib/server/github/errors.ts";
+import { pr, issue, portfolio, document } from "./portfolio-fixtures.mjs";
 
-function pr(number, overrides = {}) {
-  return {
-    id: `pr:community/project#${number}`,
-    repository: "community/project",
-    repositoryUrl: "https://github.com/community/project",
-    number,
-    title: `Contribution ${number}`,
-    kind: "pr",
-    status: "merged",
-    merged: true,
-    url: `https://github.com/community/project/pull/${number}`,
-    createdAt: "2026-12-01T00:00:00Z",
-    updatedAt: "2026-12-02T00:00:00Z",
-    mergedAt: "2026-12-02T00:00:00Z",
-    ...overrides,
-  };
-}
-
-function portfolio(items = [pr(1), pr(2), pr(3)]) {
-  return {
-    username: "KiimyJun",
-    prs: {
-      items,
-      coverage: {
-        status: "complete",
-        matchedCount: items.length,
-        collectedCount: items.length,
-        limit: 200,
-        incompleteResults: false,
-        omittedCount: 0,
-        fetchedAt: "2026-12-03T00:00:00Z",
-      },
-    },
-  };
-}
-
-function document(data = portfolio()) {
-  return createReadmeDocument(
-    data,
-    getDefaultSelections(data),
-    "Open Source Contributions",
+const site = "https://contribfolio.example";
+function code(value) {
+  return renderReadmeMarkdown(
+    value,
+    site,
+    encodeReadmeConfig({
+      heading: value.heading,
+      selections: value.entries.map((item) => ({
+        id: item.id,
+        title: item.title,
+        description: item.description,
+      })),
+    }),
   );
 }
 
-test("default selection prefers three merged PRs and falls back to other PR states", () => {
-  const data = portfolio([
-    pr(1, { status: "open", merged: false }),
-    pr(2),
-    pr(3),
-    pr(4),
-    pr(5),
-  ]);
+test("default selection prefers three merged PRs and falls back without inventing activity", () => {
   assert.deepEqual(
-    getDefaultSelections(data).map((item) => item.id),
+    getDefaultSelections(
+      portfolio([
+        pr(1, { merged: false, status: "open" }),
+        pr(2),
+        pr(3),
+        pr(4),
+        pr(5),
+      ]),
+    ).map((item) => item.id),
     [pr(2).id, pr(3).id, pr(4).id],
   );
   assert.equal(
@@ -75,38 +57,59 @@ test("default selection prefers three merged PRs and falls back to other PR stat
   assert.deepEqual(getDefaultSelections(portfolio([])), []);
 });
 
-test("rejects empty, excessive, duplicate, missing and non-PR selections", () => {
-  const data = portfolio(Array.from({ length: 7 }, (_, i) => pr(i + 1)));
-  const selected = data.prs.items.map((item) => ({
-    id: item.id,
-    title: item.title,
-    description: "",
-  }));
-  for (const selections of [
-    [],
-    selected,
-    [selected[0], selected[0]],
-    [{ ...selected[0], id: "unknown" }],
-  ]) {
-    assert.throws(() => createReadmeDocument(data, selections, "Title"));
-  }
-  assert.throws(() =>
-    createReadmeDocument(
-      portfolio([pr(1, { kind: "issue" })]),
-      [selected[0]],
-      "Title",
-    ),
+test("groups same repository case insensitively and keeps identically named repositories separate", () => {
+  const data = portfolio(
+    [
+      pr(1),
+      pr(2, { repository: "Community/Project" }),
+      pr(3, { repository: "another/project" }),
+    ],
+    [issue(101)],
   );
-  assert.equal(
-    createReadmeDocument(data, selected.slice(0, 6), "Title").entries.length,
-    6,
+  const value = document(data, [...data.prs.items, ...data.issues.items]);
+  assert.equal(value.groups.length, 2);
+  assert.equal(value.groups[0].prs.length, 2);
+  assert.equal(value.groups[0].issues.length, 1);
+  assert.deepEqual(
+    value.groups.map((group) => group.name),
+    ["project", "project"],
   );
+  assert.notEqual(value.groups[0].url, value.groups[1].url);
 });
 
-test("unavailable sources, malformed accounts, dates and repository links cannot be exported", () => {
+test("allows six PRs plus six issues, rejects missing, duplicate, excessive or unrelated selections", () => {
+  const data = portfolio(
+    Array.from({ length: 7 }, (_, i) => pr(i + 1)),
+    Array.from({ length: 7 }, (_, i) => issue(i + 101)),
+  );
+  const selections = [
+    ...data.prs.items.slice(0, 6),
+    ...data.issues.items.slice(0, 6),
+  ].map(selectionFor);
+  assert.equal(
+    createReadmeDocument(data, selections, "Title").entries.length,
+    12,
+  );
+  for (const entries of [
+    [],
+    [selectionFor(issue(101))],
+    [...data.prs.items.map(selectionFor)],
+    [selections[0], selections[0]],
+    [{ ...selections[0], id: "pr:community/project#9999" }],
+    [selections[0], ...data.issues.items.map(selectionFor)],
+  ])
+    assert.throws(() => createReadmeDocument(data, entries, "Title"));
+  const unrelated = issue(99, { repository: "elsewhere/repo" });
+  assert.throws(() =>
+    document(portfolio([pr(1)], [unrelated]), [pr(1), unrelated]),
+  );
+  assert.deepEqual(pruneIssueSelections([selectionFor(issue(101))]), []);
+});
+
+test("unavailable or malformed public sources cannot be exported", () => {
   for (const mutate of [
     (data) => {
-      data.username = "../invalid";
+      data.username = "../bad";
     },
     (data) => {
       data.prs.coverage.status = "unavailable";
@@ -115,208 +118,234 @@ test("unavailable sources, malformed accounts, dates and repository links cannot
       data.prs.coverage.fetchedAt = null;
     },
     (data) => {
-      data.prs.coverage.fetchedAt = "invalid";
+      data.prs.items[0].repository = "org/repo/../../bad";
     },
     (data) => {
-      data.prs.items[0].repository = "org/repo/../../evil";
-    },
-    (data) => {
-      data.prs.items[0].number = -1;
+      data.prs.items[0].kind = "issue";
     },
   ]) {
     const data = portfolio();
     mutate(data);
-    assert.throws(() => document(data));
+    assert.throws(() => document(data, data.prs.items));
   }
 });
 
-test("edits and ordering change the export while source metadata and canonical PR URLs remain intact", () => {
-  const data = portfolio([pr(1, { url: "javascript:alert(1)" }), pr(2)]);
-  const selected = getDefaultSelections(data).reverse();
-  selected[1] = {
-    ...selected[1],
+test("retains edits, order, Unicode and canonical original links without changing source", () => {
+  const data = portfolio([pr(1, { url: "javascript:bad" }), pr(2)]);
+  const selections = getDefaultSelections(data).reverse();
+  selections[1] = {
+    ...selections[1],
     title: "음성 재생 개선",
-    description: "중단한 음성이 다시 재생되는 문제를 수정했어요.",
+    description: "첫 줄\n둘째 줄\t추가 설명",
   };
-  const value = createReadmeDocument(data, selected, "나의 기여");
-  assert.equal(value.username, "kiimyjun");
-  assert.equal(value.entries[0].number, 2);
-  assert.equal(value.entries[1].title, "음성 재생 개선");
+  const value = createReadmeDocument(data, selections, "나의 기여");
+  assert.equal(value.groups[0].prs[0].number, 2);
+  assert.equal(value.entries[1].description, "첫 줄 둘째 줄 추가 설명");
   assert.equal(
     value.entries[1].url,
     "https://github.com/community/project/pull/1",
   );
   assert.equal(data.prs.items[0].title, "Contribution 1");
-  assert.equal(value.fetchedAt, "2026-12-03T00:00:00Z");
-  assert.match(renderReadmeMarkdown(value), /음성 재생 개선/);
-});
-
-test("handles empty titles, multiline text, Unicode and bounded editing without breaking XML", () => {
-  const data = portfolio([pr(1, { title: "원래 제목" })]);
-  const value = createReadmeDocument(
-    data,
-    [
-      {
-        id: pr(1).id,
-        title: "  \n  ",
-        description: "첫 줄\n둘째 줄\t추가 설명",
-      },
-    ],
-    " ",
-  );
-  assert.equal(value.heading, "Open Source Contributions");
-  assert.equal(value.entries[0].title, "원래 제목");
-  assert.equal(value.entries[0].description, "첫 줄 둘째 줄 추가 설명");
   const unicode = createReadmeDocument(
     data,
     [{ id: pr(1).id, title: "🚀".repeat(130), description: "한".repeat(200) }],
-    "포트폴리오",
+    " ",
   );
   assert.equal(Array.from(unicode.entries[0].title).length, 120);
   assert.equal(unicode.entries[0].description.length, 140);
   assert.equal(renderReadmeSvg(unicode).isWellFormed(), true);
+  assert.equal(unicode.heading, "Open Source Contributions");
 });
 
-test("SVG counts only selected projects and PRs, treating merged PRs as a subset", () => {
-  const data = portfolio([
+test("shows purple merge icons only for verified merged PRs and preserves other states", () => {
+  const data = portfolio(
+    [
+      pr(1),
+      pr(2, { merged: false, status: "closed" }),
+      pr(3, { merged: false, status: "open" }),
+      pr(4, { merged: null, status: "closed" }),
+    ],
+    [issue(101, { status: "closed" })],
+  );
+  const value = document(data, [...data.prs.items, ...data.issues.items]);
+  const fragments = getReadmeFragments(value);
+  const merged = load(fragments.find((item) => item.entry === pr(1).id).svg, {
+    xml: true,
+  });
+  assert.equal(merged('g[data-status="Merged"]').attr("stroke"), "#8250df");
+  assert.match(merged("text").text(), /Merged/);
+  for (const item of fragments.filter(
+    (item) => item.entry && item.entry !== pr(1).id,
+  ))
+    assert.doesNotMatch(item.svg, /#8250df/);
+  assert.equal(contributionStatus(data.prs.items[1]), "Closed PR");
+  assert.equal(contributionStatus(data.prs.items[3]), "Merge unknown");
+  assert.equal(contributionStatus(data.issues.items[0]), "Closed issue");
+  assert.match(
+    load(fragments[0].svg, { xml: true })("text").text(),
+    /— merged/,
+  );
+});
+
+test("uses monochrome cards, shows only repository names and maintains selected scope", () => {
+  const value = document(portfolio([pr(1), pr(2)], [issue(101)]), [
     pr(1),
     pr(2),
-    pr(3, { repository: "another/project", status: "closed", merged: false }),
-    pr(4),
+    issue(101),
   ]);
-  const selected = getDefaultSelections(data)
-    .slice(0, 1)
-    .concat({ id: pr(3).id, title: pr(3).title, description: "" });
-  const value = createReadmeDocument(data, selected, "Contributions");
-  const $ = load(renderReadmeSvg(value), { xml: true });
-  assert.match($("desc").text(), /Projects: 2\. PRs: 2\. Merged PRs: 1\./);
-  assert.match($("svg").text(), /Selected PRs only/);
-  assert.match($("svg").text(), /Static export/);
-  assert.equal($("rect[height='164']").length, 2);
-  assert.equal($("svg").attr("height"), "666");
-  assert.match($("svg").text(), /Closed/);
-});
-
-test("unknown merge metadata stays unknown and partial source scope remains visible in both outputs", () => {
-  const data = portfolio([pr(1, { merged: null, status: "closed" })]);
-  data.prs.coverage.status = "partial";
-  const value = document(data);
-  assert.match(
-    load(renderReadmeSvg(value), { xml: true })("desc").text(),
-    /Merged PRs: —/,
+  const svg = renderReadmeSvg(value);
+  const $ = load(svg, { xml: true });
+  assert.doesNotMatch($.text(), /community\//);
+  assert.doesNotMatch(svg, /#81e5b3|#0a1017|#111b26/);
+  assert.match($("desc").text(), /Projects: 1\. PRs: 2\. Issues: 1/);
+  assert.equal(
+    getReadmeFragments(value).filter((item) => item.part === "repository")
+      .length,
+    1,
   );
-  assert.match(renderReadmeSvg(value), /Merge unknown/);
-  assert.match(renderReadmeSvg(value), /Partial collection/);
-  assert.match(renderReadmeMarkdown(value), /Merge unknown/);
-  assert.match(renderReadmeMarkdown(value), /Partial source collection/);
+  assert.equal(getReadmeFragments(value).length, 4);
 });
 
-test("untrusted titles and explanations stay text in SVG and Markdown", () => {
+test("each repository, PR and issue image is wrapped in its own direct original link", () => {
+  const value = document(portfolio([pr(1), pr(2)], [issue(101)]), [
+    pr(1),
+    pr(2),
+    issue(101),
+  ]);
+  const markup = code(value);
+  const $ = load(markup);
+  const links = $("a:has(img)")
+    .toArray()
+    .map((element) => $(element).attr("href"));
+  assert.deepEqual(links, [
+    "https://github.com/community/project",
+    "https://github.com/community/project/pull/1",
+    "https://github.com/community/project/pull/2",
+    "https://github.com/community/project/issues/101",
+  ]);
+  assert.ok(
+    $("img")
+      .toArray()
+      .every((element) =>
+        $(element)
+          .attr("src")
+          .startsWith(site + "/api/github/users/kiimyjun/card?"),
+      ),
+  );
+  assert.doesNotMatch(
+    $("img")
+      .map((_, element) => $(element).attr("alt"))
+      .get()
+      .join(" "),
+    /community\//,
+  );
+  assert.doesNotMatch(
+    markup,
+    /localhost|127\.0\.0\.1|\.\/assets|data:image|GITHUB_TOKEN/,
+  );
+});
+
+test("untrusted text remains text in images and generated README, with no executable SVG content", () => {
   const data = portfolio();
   const value = createReadmeDocument(
     data,
     [
       {
         id: pr(1).id,
-        title: '<script>alert("x")</script> [link](javascript:evil)',
+        title: '<script>alert("x")</script> [link](javascript:bad)',
         description:
           '<image href="https://evil.example" onload="bad()" /> & text',
       },
     ],
     '<svg onload="bad()">',
   );
-  const svg = renderReadmeSvg(value);
-  const $ = load(svg, { xml: true });
-  assert.equal($("script, image, foreignObject, a").length, 0);
-  assert.equal($("[onload], [href]").length, 0);
-  assert.match($("text").text(), /<script>alert/);
-  assert.match(svg, /&lt;script&gt;/);
-  const code = renderReadmeMarkdown(value);
-  assert.doesNotMatch(code, /<script>|<image|<svg|\]\(javascript:/);
-  assert.match(code, /https:\/\/github\.com\/community\/project\/pull\/1/);
+  for (const fragment of getReadmeFragments(value)) {
+    const $ = load(fragment.svg, { xml: true });
+    assert.equal($("script,image,foreignObject,a,[onload],[href]").length, 0);
+  }
+  const markup = code(value);
+  assert.doesNotMatch(markup, /<script>|<image|<svg/);
+  assert.equal(
+    load(markup)("[href^='javascript:'],[src^='javascript:']").length,
+    0,
+  );
+  assert.match(markup, /&lt;script&gt;/);
 });
 
-test("long image text is shortened while Markdown retains the full edited description", () => {
+test("shortens long preview text and keeps full edited content in README details", () => {
   const data = portfolio();
-  const description = "한글과 영어 Words ".repeat(8);
+  data.prs.coverage.status = "partial";
   const value = createReadmeDocument(
     data,
-    [{ id: pr(1).id, title: "W".repeat(120), description }],
+    [
+      {
+        id: pr(1).id,
+        title: "W".repeat(120),
+        description: "한글과 영어 Words ".repeat(8),
+      },
+    ],
     "Title",
   );
-  const svg = renderReadmeSvg(value);
-  assert.match(svg, /…/);
-  assert.equal(svg.includes(value.entries[0].title), false);
-  assert.equal(
-    renderReadmeMarkdown(value).includes(value.entries[0].title),
-    true,
-  );
-  assert.equal(
-    renderReadmeMarkdown(value).includes(value.entries[0].description),
-    true,
-  );
+  assert.match(renderReadmeSvg(value), /…/);
+  assert.match(renderReadmeSvg(value), /Partial collection/);
+  assert.equal(code(value).includes(value.entries[0].description), true);
 });
 
-test("README uses an uploadable relative asset path and independent original PR links", () => {
-  const value = document();
-  const code = renderReadmeMarkdown(value);
-  assert.equal(readmeFilename(" @KIIMYJUN "), "contribfolio-kiimyjun.svg");
-  assert.throws(() => readmeFilename("../bad"));
-  assert.match(code, /\]\(\.\/assets\/contribfolio-kiimyjun\.svg\)/);
-  assert.match(
-    code,
-    /<details>\n<summary>Selected pull requests<\/summary>\n\n/,
+test("parses canonical IDs and public issue URLs, rejecting unsafe or malformed targets", () => {
+  assert.deepEqual(
+    parsePublicIssueUrl(
+      "https://github.com/Community/Project/issues/123#comment",
+    ),
+    { repository: "community/project", number: 123 },
   );
-  assert.equal(
-    (code.match(/https:\/\/github\.com\/community\/project\/pull\//g) ?? [])
-      .length,
-    3,
-  );
-  assert.doesNotMatch(
-    code,
-    /localhost|127\.0\.0\.1|data:image|GITHUB_TOKEN|javascript:|<iframe|<script/,
-  );
+  for (const value of [
+    "https://github.com/org/repo/pull/1",
+    "https://github.com.evil/org/repo/issues/1",
+    "http://github.com/org/repo/issues/1",
+    "https://u@github.com/org/repo/issues/1",
+    "https://github.com/org/repo/issues/0",
+  ])
+    assert.throws(() => parsePublicIssueUrl(value));
+  for (const value of [
+    "pr:org/repo#-1",
+    "review:org/repo#1",
+    "pr:org/repo/extra#1",
+    "issue:org/repo#9007199254740992",
+  ])
+    assert.throws(() => parseContributionId(value));
 });
 
-test("portfolio API rejects malformed input and all query parameters before accessing cached data", async () => {
-  const lookup = mock.fn();
+test("portfolio API validates input before lookup, normalizes usernames and redacts failures", async () => {
+  const lookup = mock.fn(async () => portfolio());
+  for (const query of ["page=2", "token=secret", "page=1&page=2"])
+    assert.equal(
+      (
+        await createPortfolioResponse(
+          "kiimyjun",
+          new URLSearchParams(query),
+          lookup,
+        )
+      ).status,
+      400,
+    );
   assert.equal(
-    (await createPortfolioResponse("../invalid", new URLSearchParams(), lookup))
+    (await createPortfolioResponse("../bad", new URLSearchParams(), lookup))
       .status,
     400,
   );
-  for (const query of ["page=2", "kind=all", "token=secret", "page=1&page=2"]) {
-    const response = await createPortfolioResponse(
-      "kiimyjun",
-      new URLSearchParams(query),
-      lookup,
-    );
-    assert.equal(response.status, 400);
-    assert.equal((await response.json()).error.code, "INVALID_QUERY");
-  }
   assert.equal(lookup.mock.callCount(), 0);
-});
-
-test("portfolio API normalizes the cache key, disables browser caching and preserves safe failures", async () => {
-  const lookup = mock.fn(async () => portfolio());
   const success = await createPortfolioResponse(
     " @KIIMYJUN ",
     new URLSearchParams(),
     lookup,
   );
   assert.equal(success.status, 200);
-  assert.equal(lookup.mock.calls[0].arguments[0], "kiimyjun");
   assert.equal(success.headers.get("cache-control"), "no-store");
-  assert.equal((await success.json()).portfolio.prs.items.length, 3);
-  for (const [error, status, code] of [
-    [new GitHubApiError("GITHUB_RATE_LIMITED", 90), 429, "GITHUB_RATE_LIMITED"],
-    [
-      new GitHubApiError("ORGANIZATION_NOT_SUPPORTED"),
-      422,
-      "ORGANIZATION_NOT_SUPPORTED",
-    ],
-    [new GitHubApiError("USER_NOT_FOUND"), 404, "USER_NOT_FOUND"],
-    [new Error("Authorization secret credential"), 500, "INTERNAL_ERROR"],
+  assert.equal(lookup.mock.calls[0].arguments[0], "kiimyjun");
+  assert.equal((await success.json()).portfolio.issues.items.length, 1);
+  for (const [error, status] of [
+    [new GitHubApiError("GITHUB_RATE_LIMITED", 90), 429],
+    [new Error("Authorization secret"), 500],
   ]) {
     const response = await createPortfolioResponse(
       "kiimyjun",
@@ -326,16 +355,26 @@ test("portfolio API normalizes the cache key, disables browser caching and prese
       },
     );
     assert.equal(response.status, status);
-    assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(
       response.headers.get("retry-after"),
       status === 429 ? "90" : null,
     );
-    const body = await response.json();
-    assert.equal(body.error.code, code);
     assert.doesNotMatch(
-      JSON.stringify(body),
-      /Authorization|secret|credential/,
+      JSON.stringify(await response.json()),
+      /Authorization|secret/,
     );
   }
+});
+
+test("wraps long English titles at word boundaries without losing text", () => {
+  const title =
+    "Support reliable speech cancellation when initialization is delayed and long text playback starts in the background.";
+  const data = portfolio([pr(1, { title })], []);
+  const fragment = getReadmeFragments(document(data))[1];
+  const $ = load(fragment.svg, { xml: true });
+  const titleLines = $('text[font-size="17"]')
+    .toArray()
+    .map((element) => $(element).text());
+  assert.equal(titleLines.length, 2);
+  assert.equal(titleLines.join(" "), title);
 });

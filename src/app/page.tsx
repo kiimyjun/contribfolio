@@ -28,7 +28,7 @@ export default function Home() {
         <p className="mt-7 max-w-xl text-lg leading-8 text-muted-foreground">
           프로젝트별 PR·Issue를 살펴보고, 대표 기여를 README 카드로 만드세요.
           <br className="hidden sm:block" />
-          이미지를 다운로드하고 코드를 복사해 GitHub 프로필에 보여주세요.
+          저장소별로 기여를 묶고 코드만 복사해 GitHub 프로필에 보여주세요.
         </p>
       </section>
 
@@ -43,12 +43,13 @@ export default function Home() {
             <Badge className="mb-3 w-fit">README Portfolio</Badge>
             <CardTitle>내 기여를 프로필에 보여주세요</CardTitle>
             <CardDescription>
-              대표 PR을 고르고 제목·설명을 편집해 나만의 기여 카드를 만들어요.
+              대표 PR과 관련 Issue를 고르고 제목·설명을 편집해 기여 카드를
+              만들어요.
             </CardDescription>
           </CardHeader>
           <CardContent className="text-sm leading-6 text-muted-foreground">
-            웹과 같은 남색·민트색 카드 이미지와 원문 링크가 담긴 README 코드를
-            제공해요.
+            저장소별로 묶인 무채색 카드에서 원문으로 바로 이동해요. 병합된 PR은
+            보라색 아이콘으로 표시해요.
           </CardContent>
         </Card>
         <Card>
@@ -74,7 +75,7 @@ export default function Home() {
 
       <footer className="mt-auto pt-14 text-sm leading-6 text-muted-foreground">
         공개 정보만 조회해요. PR·Issue는 수집 범위 내에서 집계해요. README
-        카드는 생성 시점의 자료이며, Review 집계는 준비 중이에요.
+        카드는 캐시된 공개 자료를 사용하며, Review 집계는 준비 중이에요.
       </footer>
     </main>
   );
