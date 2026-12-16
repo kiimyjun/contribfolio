@@ -13,6 +13,7 @@ import { encodeReadmeConfig } from "../src/lib/github/readme-config.ts";
 import {
   contributionStatus,
   getReadmeFragments,
+  getRepositoryCards,
   renderReadmeMarkdown,
   renderReadmeSvg,
 } from "../src/lib/github/readme-renderer.ts";
@@ -377,4 +378,84 @@ test("wraps long English titles at word boundaries without losing text", () => {
     .map((element) => $(element).text());
   assert.equal(titleLines.length, 2);
   assert.equal(titleLines.join(" "), title);
+});
+
+test("groups each repository into one compact card with every selected item as a row", () => {
+  const data = portfolio(
+    [
+      pr(1),
+      pr(2, { merged: false, status: "closed" }),
+      pr(3, { merged: false, status: "open" }),
+      pr(4, { repository: "another/project" }),
+    ],
+    [issue(101), issue(102, { status: "closed" })],
+  );
+  const value = document(data, [...data.prs.items, ...data.issues.items]);
+  const cards = getRepositoryCards(value);
+  assert.deepEqual(
+    cards.map((card) => card.repository),
+    ["community/project", "another/project"],
+  );
+  const $ = load(cards[0].svg, { xml: true });
+  assert.equal($("svg").length, 1);
+  assert.deepEqual(
+    $("g[data-status]")
+      .map((_, element) => [
+        [$(element).attr("data-status"), $(element).attr("fill")],
+      ])
+      .get(),
+    [
+      ["Merged", "#8250df"],
+      ["Closed PR", "#59636e"],
+      ["Open PR", "#1a7f37"],
+      ["Open issue", "#1a7f37"],
+      ["Closed issue", "#59636e"],
+    ],
+  );
+  assert.match($("svg").text(), /3 PRs · 1 merged · 2 related issues/);
+  assert.doesNotMatch($("svg").text(), /community\//);
+  assert.match(cards[0].alt, /^project · 3 PRs/);
+  assert.equal(
+    cards[1].targetUrl,
+    "https://github.com/another/project/pulls?q=is%3Apr%20author%3Akiimyjun",
+  );
+});
+
+test("compact cards stay much shorter than one image per contribution", () => {
+  const prs = Array.from({ length: 6 }, (_, index) => pr(index + 1));
+  const value = document(portfolio(prs, []), prs);
+  const grouped = getRepositoryCards(value).reduce(
+    (sum, card) => sum + card.height,
+    0,
+  );
+  const split = getReadmeFragments(value).reduce(
+    (sum, fragment) => sum + fragment.height + 5,
+    0,
+  );
+  assert.equal(grouped, 52 + 6 * 40 + 4);
+  assert.ok(grouped < split * 0.6, `${grouped} vs ${split}`);
+  const described = document(portfolio([pr(1)], []), [pr(1)]);
+  described.groups[0].prs[0].description = "한 줄 설명";
+  assert.equal(getRepositoryCards(described)[0].height, 52 + 58 + 4);
+});
+
+test("compact rows keep long or untrusted text on one escaped line", () => {
+  const value = createReadmeDocument(
+    portfolio([pr(1)], []),
+    [
+      {
+        id: pr(1).id,
+        title: '<script>alert("x")</script> ' + "W".repeat(120),
+        description: '<image href="https://evil.example" onload="bad()" />',
+      },
+    ],
+    "Title",
+  );
+  const [card] = getRepositoryCards(value);
+  const $ = load(card.svg, { xml: true });
+  assert.equal($("script,image,foreignObject,a,[onload],[href]").length, 0);
+  const title = $('text[font-size="14"]');
+  assert.equal(title.length, 1);
+  assert.match(title.text(), /^<script>.*…$/);
+  assert.equal(card.svg.isWellFormed(), true);
 });

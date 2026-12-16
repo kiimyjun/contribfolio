@@ -698,7 +698,7 @@ function PortfolioEditor({
               value={layout}
               onChange={setLayout}
               options={[
-                { value: "linked", label: "카드별 원문 링크" },
+                { value: "linked", label: "저장소별 카드" },
                 { value: "overview", label: "전체 이미지 한 장" },
               ]}
             />
@@ -715,8 +715,8 @@ function PortfolioEditor({
           <ReadmePreview document={readme} layout={layout} scheme={scheme} />
           <p className="text-xs leading-5 text-muted-foreground">
             {layout === "linked"
-              ? "저장소와 PR·Issue 카드를 누르면 각각의 원문으로 이동해요."
-              : "포트폴리오 전체를 이미지 한 장으로 넣어요. 카드별 원문 링크가 필요하면 '카드별 원문 링크'를 선택하세요."}
+              ? "같은 저장소의 PR·Issue는 카드 한 장으로 묶여요. 카드를 누르면 그 저장소에 올린 내 PR 목록이 열리고, 개별 PR·Issue 링크는 카드 아래 접힌 목록에 있어요."
+              : "포트폴리오 전체를 이미지 한 장으로 넣어요. 저장소별로 눌러서 이동하려면 '저장소별 카드'를 선택하세요."}
           </p>
         </section>
       )}

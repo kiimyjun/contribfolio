@@ -21,11 +21,11 @@ import {
 } from "../src/lib/github/readme-config.ts";
 import {
   ACTION_CONFIG_LIMIT,
-  cardArtifactPath,
+  repositoryCardPath,
   renderActionReadme,
   renderActionWorkflow,
 } from "../src/lib/github/readme-action.ts";
-import { getReadmeFragments } from "../src/lib/github/readme-renderer.ts";
+import { getRepositoryCards } from "../src/lib/github/readme-renderer.ts";
 import { selectionFor } from "../src/lib/github/portfolio.ts";
 import { pr, issue, portfolio, document } from "./portfolio-fixtures.mjs";
 
@@ -104,7 +104,7 @@ test("workflow uses an automatic token, schedule, pinned version and commits onl
   );
 });
 
-test("linked README uses repository image files and keeps every original card link", () => {
+test("linked README embeds one card per repository and keeps every original link in details", () => {
   const items = [pr(1), pr(2, { repository: "another/project" }), issue(101)];
   const value = document(
     portfolio(
@@ -114,22 +114,36 @@ test("linked README uses repository image files and keeps every original card li
     items,
   );
   const $ = load(renderActionReadme(value));
-  const fragments = getReadmeFragments(value);
-  assert.equal($("img").length, fragments.length);
+  const cards = getRepositoryCards(value);
+  assert.equal(cards.length, 2);
+  assert.equal($("img").length, cards.length);
   $("img").each((index, element) => {
     assert.equal(
       $(element).attr("src"),
-      `./profile-contribfolio/${cardArtifactPath(fragments[index])}`,
+      `./profile-contribfolio/${repositoryCardPath(cards[index].repository)}`,
     );
-    assert.equal(
-      $(element).parent("a").attr("href"),
-      fragments[index].targetUrl,
-    );
+    assert.equal($(element).parent("a").attr("href"), cards[index].targetUrl);
   });
-  assert.notEqual(
-    cardArtifactPath(fragments[0]),
-    cardArtifactPath(fragments.find((x) => x.repository === "another/project")),
+  assert.equal(
+    cards[0].targetUrl,
+    "https://github.com/community/project/pulls?q=is%3Apr%20author%3Akiimyjun",
   );
+  assert.equal(
+    repositoryCardPath("Community/Project"),
+    "community/project/card.svg",
+  );
+  assert.notEqual(
+    repositoryCardPath(cards[0].repository),
+    repositoryCardPath(cards[1].repository),
+  );
+  assert.throws(() => repositoryCardPath("../escape"));
+  const details = renderActionReadme(value).split("<details>")[1];
+  for (const url of [
+    "https://github.com/community/project/pull/1",
+    "https://github.com/community/project/issues/101",
+    "https://github.com/another/project/pull/2",
+  ])
+    assert.ok(details.includes(`](${url})`), url);
   assert.doesNotMatch(
     renderActionReadme(value),
     /api\/github|config=|data:image|GITHUB_TOKEN/,
@@ -172,7 +186,10 @@ test("generator writes standalone SVGs matching every relative README image, wit
     workspace: root,
     request: requester(responses(items), calls),
   });
-  assert.equal(files.length, 5);
+  assert.deepEqual(files, [
+    "profile-contribfolio/contributions.svg",
+    "profile-contribfolio/community/project/card.svg",
+  ]);
   assert.equal(
     calls.filter((x) => x === "https://api.github.com/repos/community/project")
       .length,
@@ -189,21 +206,16 @@ test("generator writes standalone SVGs matching every relative README image, wit
     assert.equal(svg("svg").length, 1);
     assert.equal(svg("script,image,foreignObject,a").length, 0);
   }
-  const merged = load(
+  const card = load(
     await readFile(
-      join(root, "profile-contribfolio/community/project/pr-1.svg"),
+      join(root, "profile-contribfolio/community/project/card.svg"),
       "utf8",
     ),
     { xml: true },
   );
-  assert.equal(merged('g[data-octicon="git-merge"]').attr("fill"), "#8250df");
-  assert.doesNotMatch(
-    await readFile(
-      join(root, "profile-contribfolio/community/project/pr-2.svg"),
-      "utf8",
-    ),
-    /#8250df/,
-  );
+  assert.equal(card('g[data-octicon="git-merge"]').attr("fill"), "#8250df");
+  assert.equal(card('g[data-status="Closed PR"]').attr("fill"), "#59636e");
+  assert.equal(card('g[data-status="Open issue"]').attr("fill"), "#1a7f37");
   assert.ok(calls.every((x) => x.startsWith("https://api.github.com/repos/")));
 });
 
@@ -326,7 +338,7 @@ test("the exact action entry runs without installed packages and produces GitHub
     },
   );
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Generated 3 SVG files/);
+  assert.match(result.stdout, /Generated 2 SVG files/);
   assert.match(
     await readFile(output, "utf8"),
     /files=\["profile-contribfolio\/contributions.svg"/,

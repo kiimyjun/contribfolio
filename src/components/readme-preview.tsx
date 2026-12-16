@@ -3,7 +3,7 @@ import { BookOpen } from "lucide-react";
 import type { ReadmeDocument } from "@/lib/github/portfolio";
 import {
   contributionStatus,
-  getReadmeFragments,
+  getRepositoryCards,
   README_CARD_WIDTH,
   README_OVERVIEW_WIDTH,
   readmeSvgHeight,
@@ -28,8 +28,7 @@ export function ReadmePreview({
 }) {
   const dark = scheme === "dark";
   const line = dark ? "border-[#3d444d]" : "border-[#d1d9e0]";
-  const fragments =
-    layout === "linked" ? getReadmeFragments(document, scheme) : [];
+  const cards = layout === "linked" ? getRepositoryCards(document, scheme) : [];
 
   return (
     <div
@@ -73,43 +72,24 @@ export function ReadmePreview({
               Selected public contributions only · Source snapshot (UTC):{" "}
               {document.fetchedAt.slice(0, 10)}
             </p>
-            {document.groups.map((group) => (
-              <div
-                key={group.repository}
-                aria-label={`${group.name} README 카드`}
-                role="group"
-                className="mt-4 flex flex-col gap-[5px]"
+            {cards.map((card) => (
+              <a
+                key={card.key}
+                href={card.targetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${card.name}에 올린 PR 목록 열기`}
+                className="mt-4 block rounded-xl transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0969da]"
               >
-                {fragments
-                  .filter(
-                    (fragment) =>
-                      fragment.repository.toLowerCase() ===
-                      group.repository.toLowerCase(),
-                  )
-                  .map((fragment) => (
-                    <a
-                      key={fragment.key}
-                      href={fragment.targetUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={
-                        fragment.part === "repository"
-                          ? `${group.name} 저장소 열기`
-                          : `${group.name} ${fragment.alt} 원문 열기`
-                      }
-                      className="block rounded-xl transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0969da]"
-                    >
-                      <Image
-                        src={svgSource(fragment.svg)}
-                        width={README_CARD_WIDTH}
-                        height={fragment.height}
-                        unoptimized
-                        alt={fragment.alt}
-                        className="h-auto w-full"
-                      />
-                    </a>
-                  ))}
-              </div>
+                <Image
+                  src={svgSource(card.svg)}
+                  width={README_CARD_WIDTH}
+                  height={card.height}
+                  unoptimized
+                  alt={card.alt}
+                  className="h-auto w-full"
+                />
+              </a>
             ))}
             <details className="mt-4">
               <summary className="cursor-pointer">

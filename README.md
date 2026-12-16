@@ -122,9 +122,9 @@ GitHub 검색 API의 `is:public`, `author`, `-user` 조건으로 PR과 Issue를 
 
 ### 이미지 삽입 방식
 
-**카드별 원문 링크**를 선택하면 저장소·PR·Issue별 이미지가 각각 원문 링크로 감싸집니다. 이름이 같은 저장소도 소유자가 다르면 별도 파일로 저장됩니다. 관련 Issue는 직접 선택한 항목이며 자동으로 PR 연결 관계를 판정하지 않습니다. 마지막 PR을 해제하면 해당 저장소의 Issue 선택도 해제됩니다.
+**저장소별 카드**를 선택하면 같은 저장소의 PR과 관련 Issue를 카드 한 장으로 묶습니다. 카드 상단에는 저장소 이름과 PR·병합·Issue 수가, 아래에는 항목마다 상태 아이콘·제목·번호·상태 배지가 한 줄로 표시됩니다. 설명을 입력한 항목만 설명 한 줄이 추가됩니다. 카드를 누르면 해당 저장소에서 내가 작성한 PR 목록으로 이동하고, 개별 PR·Issue 원문 링크와 전체 설명은 카드 아래 접힌 목록에 들어갑니다. 이름이 같은 저장소도 소유자가 다르면 별도 카드로 저장됩니다. 관련 Issue는 직접 선택한 항목이며 자동으로 PR 연결 관계를 판정하지 않습니다. 마지막 PR을 해제하면 해당 저장소의 Issue 선택도 해제됩니다.
 
-**전체 이미지 한 장**을 선택하면 다음 한 줄로 포트폴리오 전체를 표시합니다. 개별 PR·Issue를 클릭해 이동하려면 카드별 원문 링크 방식을 선택합니다.
+**전체 이미지 한 장**을 선택하면 다음 한 줄로 포트폴리오 전체를 표시합니다. 저장소별로 눌러서 이동하려면 저장소별 카드 방식을 선택합니다.
 
 ```md
 ![Open Source Contributions](./profile-contribfolio/contributions.svg)
@@ -133,9 +133,9 @@ GitHub 검색 API의 `is:public`, `author`, `-user` 조건으로 PR과 Issue를 
 생성 파일은 다음과 같습니다.
 
 - `profile-contribfolio/contributions.svg`: 포트폴리오 전체 이미지
-- `profile-contribfolio/{owner}/{repo}/repository.svg`: 저장소 헤더
-- `profile-contribfolio/{owner}/{repo}/pr-{number}.svg`: 선택한 PR 카드
-- `profile-contribfolio/{owner}/{repo}/issue-{number}.svg`: 선택한 관련 Issue 카드
+- `profile-contribfolio/{owner}/{repo}/card.svg`: 저장소별 카드
+
+이전 버전의 워크플로가 만든 `repository.svg`, `pr-{number}.svg`, `issue-{number}.svg`는 새 README에서 사용하지 않습니다. 새 워크플로와 README 코드로 교체한 뒤 필요하면 직접 삭제합니다.
 
 ### Actions 인증과 실행
 

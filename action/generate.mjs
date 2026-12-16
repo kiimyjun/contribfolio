@@ -11,11 +11,11 @@ import { randomUUID } from "node:crypto";
 import { createReadmeDocument } from "../src/lib/github/portfolio.ts";
 import {
   ACTION_CONFIG_LIMIT,
-  cardArtifactPath,
+  repositoryCardPath,
 } from "../src/lib/github/readme-action.ts";
 import { decodeReadmeConfig } from "../src/lib/github/readme-config.ts";
 import {
-  getReadmeFragments,
+  getRepositoryCards,
   renderReadmeSvg,
 } from "../src/lib/github/readme-renderer.ts";
 import { normalizeGitHubUsername } from "../src/lib/github/username.ts";
@@ -85,9 +85,9 @@ export async function generateCards({
   );
   const artifacts = [
     { path: "contributions.svg", svg: renderReadmeSvg(document) },
-    ...getReadmeFragments(document).map((fragment) => ({
-      path: cardArtifactPath(fragment),
-      svg: fragment.svg,
+    ...getRepositoryCards(document).map((card) => ({
+      path: repositoryCardPath(card.repository),
+      svg: card.svg,
     })),
   ];
   const root = await realpath(workspace);
