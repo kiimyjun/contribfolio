@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ReadmeExporter } from "@/components/readme-exporter";
+import { ContributionStatus } from "@/components/contribution-status";
 import {
   Card,
   CardContent,
@@ -380,24 +381,7 @@ export function ContributionsPanel({ username }: { username: string }) {
                             <Badge variant="outline">
                               {item.kind === "pr" ? "PR" : "Issue"}
                             </Badge>
-                            <Badge
-                              variant={
-                                item.status === "merged"
-                                  ? "default"
-                                  : "secondary"
-                              }
-                            >
-                              {item.status === "merged"
-                                ? "Merged"
-                                : item.status === "open"
-                                  ? "Open"
-                                  : "Closed"}
-                            </Badge>
-                            {item.kind === "pr" && item.merged === null && (
-                              <span className="text-xs text-muted-foreground">
-                                병합 여부 확인 불가
-                              </span>
-                            )}
+                            <ContributionStatus item={item} />
                           </div>
                           <a
                             href={item.url}

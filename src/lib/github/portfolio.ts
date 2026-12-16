@@ -6,10 +6,17 @@ import type {
 import { normalizeGitHubUsername } from "@/lib/github/username";
 
 export const PORTFOLIO_SELECTION_LIMIT = 6;
+export const PORTFOLIO_ISSUE_LIMIT = 6;
 export const PORTFOLIO_TITLE_LIMIT = 120;
 export const PORTFOLIO_DESCRIPTION_LIMIT = 140;
+export const REPOSITORY_PATTERN =
+  /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?\/[a-z\d_.-]{1,100}$/i;
 
-export type PortfolioData = { username: string; prs: ContributionCategory };
+export type PortfolioData = {
+  username: string;
+  prs: ContributionCategory;
+  issues: ContributionCategory;
+};
 export type PortfolioApiResponse =
   { portfolio: PortfolioData } | ApiFailureResponse;
 export type PortfolioSelection = {
@@ -18,8 +25,10 @@ export type PortfolioSelection = {
   description: string;
 };
 export type ReadmeEntry = {
+  id: string;
   repository: string;
   number: number;
+  kind: ContributionItem["kind"];
   url: string;
   title: string;
   description: string;
@@ -27,18 +36,27 @@ export type ReadmeEntry = {
   merged: boolean | null;
   createdAt: string;
 };
+export type ReadmeGroup = {
+  repository: string;
+  name: string;
+  url: string;
+  prs: ReadmeEntry[];
+  issues: ReadmeEntry[];
+};
 export type ReadmeDocument = {
   username: string;
   heading: string;
   fetchedAt: string;
   partial: boolean;
   entries: ReadmeEntry[];
+  groups: ReadmeGroup[];
 };
 
-function singleLine(value: string, limit: number) {
+export function singleLine(value: string, limit: number) {
   const normalized = Array.from(value)
     .map((char) => {
       const point = char.codePointAt(0)!;
+      if (point >= 0xd800 && point <= 0xdfff) return "�";
       return point >= 32 && !(point >= 127 && point <= 159) ? char : " ";
     })
     .join("")
@@ -46,6 +64,25 @@ function singleLine(value: string, limit: number) {
     .replace(/\s+/g, " ")
     .trim();
   return Array.from(normalized).slice(0, limit).join("");
+}
+
+export function repositoryName(repository: string) {
+  return repository.split("/")[1];
+}
+
+export function parseContributionId(id: string) {
+  const match = /^(pr|issue):([^#]+)#([1-9]\d*)$/.exec(id);
+  if (
+    !match ||
+    !REPOSITORY_PATTERN.test(match[2]) ||
+    !Number.isSafeInteger(Number(match[3]))
+  )
+    throw new Error("Invalid contribution ID");
+  return {
+    kind: match[1] as "pr" | "issue",
+    repository: match[2].toLowerCase(),
+    number: Number(match[3]),
+  };
 }
 
 export function createReadmeDocument(
@@ -56,32 +93,48 @@ export function createReadmeDocument(
   const username = normalizeGitHubUsername(data.username);
   if (
     !username ||
+    data.prs.coverage.status === "unavailable" ||
     !data.prs.coverage.fetchedAt ||
-    !Number.isFinite(Date.parse(data.prs.coverage.fetchedAt)) ||
-    data.prs.coverage.status === "unavailable"
+    !Number.isFinite(Date.parse(data.prs.coverage.fetchedAt))
   )
     throw new Error("Portfolio source unavailable");
+  const ids = selections.map((item) => parseContributionId(item.id));
+  const prs = ids.filter((item) => item.kind === "pr");
   if (
-    selections.length === 0 ||
-    selections.length > PORTFOLIO_SELECTION_LIMIT ||
-    new Set(selections.map((entry) => entry.id)).size !== selections.length
+    prs.length === 0 ||
+    prs.length > PORTFOLIO_SELECTION_LIMIT ||
+    ids.length - prs.length > PORTFOLIO_ISSUE_LIMIT ||
+    new Set(selections.map((item) => item.id.toLowerCase())).size !==
+      selections.length
   )
     throw new Error("Invalid selection");
-  const entries = selections.map((selection) => {
-    const item = data.prs.items.find(
-      (item) => item.id === selection.id && item.kind === "pr",
+  const repositories = new Set(prs.map((item) => item.repository));
+  if (
+    ids.some(
+      (item) => item.kind === "issue" && !repositories.has(item.repository),
+    )
+  )
+    throw new Error("Issue requires a selected PR in the same repository");
+  const source = [...data.prs.items, ...data.issues.items];
+  const entries = selections.map((selection, index) => {
+    const parsed = ids[index];
+    const item = source.find(
+      (item) => item.id.toLowerCase() === selection.id.toLowerCase(),
     );
     if (
       !item ||
-      !/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(item.repository) ||
-      !Number.isSafeInteger(item.number) ||
-      item.number < 1
+      item.kind !== parsed.kind ||
+      item.repository.toLowerCase() !== parsed.repository ||
+      item.number !== parsed.number ||
+      !Number.isFinite(Date.parse(item.createdAt))
     )
-      throw new Error("Invalid pull request");
+      throw new Error("Contribution is not available in the public source");
     return {
+      id: item.id.toLowerCase(),
       repository: item.repository,
       number: item.number,
-      url: `https://github.com/${item.repository}/pull/${item.number}`,
+      kind: item.kind,
+      url: `https://github.com/${item.repository}/${item.kind === "pr" ? "pull" : "issues"}/${item.number}`,
       title:
         singleLine(selection.title, PORTFOLIO_TITLE_LIMIT) ||
         singleLine(item.title, PORTFOLIO_TITLE_LIMIT),
@@ -90,16 +143,36 @@ export function createReadmeDocument(
         PORTFOLIO_DESCRIPTION_LIMIT,
       ),
       status: item.status,
-      merged: item.merged,
+      merged: item.kind === "issue" ? false : item.merged,
       createdAt: item.createdAt,
     };
   });
+  const groups = new Map<string, ReadmeGroup>();
+  for (const item of entries.filter((item) => item.kind === "pr")) {
+    const key = item.repository.toLowerCase();
+    if (!groups.has(key))
+      groups.set(key, {
+        repository: item.repository,
+        name: repositoryName(item.repository),
+        url: `https://github.com/${item.repository}`,
+        prs: [],
+        issues: [],
+      });
+  }
+  for (const item of entries)
+    groups
+      .get(item.repository.toLowerCase())!
+      [item.kind === "pr" ? "prs" : "issues"].push(item);
   return {
     username,
     heading: singleLine(heading, 48) || "Open Source Contributions",
     fetchedAt: data.prs.coverage.fetchedAt,
-    partial: data.prs.coverage.status === "partial",
+    partial:
+      data.prs.coverage.status === "partial" ||
+      (entries.some((item) => item.kind === "issue") &&
+        data.issues.coverage.status !== "complete"),
     entries,
+    groups: [...groups.values()],
   };
 }
 
@@ -113,154 +186,48 @@ export function getDefaultSelections(
     merged.length ? merged : data.prs.items.filter((item) => item.kind === "pr")
   )
     .slice(0, 3)
-    .map((item) => ({
-      id: item.id,
-      title: singleLine(item.title, PORTFOLIO_TITLE_LIMIT),
-      description: "",
-    }));
+    .map(selectionFor);
+}
+
+export function selectionFor(item: ContributionItem): PortfolioSelection {
+  return {
+    id: item.id,
+    title: singleLine(item.title, PORTFOLIO_TITLE_LIMIT),
+    description: "",
+  };
+}
+
+export function parsePublicIssueUrl(value: string) {
+  const url = new URL(value.trim());
+  const match = /^\/([^/]+\/[^/]+)\/issues\/([1-9]\d*)\/?$/.exec(url.pathname);
+  if (
+    url.protocol !== "https:" ||
+    url.hostname !== "github.com" ||
+    url.username ||
+    url.password ||
+    url.port ||
+    !match ||
+    !REPOSITORY_PATTERN.test(match[1]) ||
+    !Number.isSafeInteger(Number(match[2]))
+  )
+    throw new Error("Invalid public issue URL");
+  return { repository: match[1].toLowerCase(), number: Number(match[2]) };
+}
+
+export function pruneIssueSelections(selections: PortfolioSelection[]) {
+  const repositories = new Set(
+    selections
+      .filter((item) => parseContributionId(item.id).kind === "pr")
+      .map((item) => parseContributionId(item.id).repository),
+  );
+  return selections.filter((item) => {
+    const parsed = parseContributionId(item.id);
+    return parsed.kind === "pr" || repositories.has(parsed.repository);
+  });
 }
 
 export function readmeFilename(username: string) {
   const normalized = normalizeGitHubUsername(username);
   if (!normalized) throw new Error("Invalid username");
   return `contribfolio-${normalized}.svg`;
-}
-
-function xml(value: string) {
-  return value.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&apos;",
-      })[char]!,
-  );
-}
-
-function lines(value: string, units: number, maximum = 1) {
-  const output: string[] = [];
-  let current = "";
-  let width = 0;
-  const characters = Array.from(value);
-  for (let index = 0; index < characters.length; index++) {
-    const character = characters[index];
-    const size =
-      character.codePointAt(0)! > 255 || /[MW@%]/.test(character)
-        ? 2
-        : /[A-Z]/.test(character)
-          ? 1.5
-          : 1;
-    if (width + size > units) {
-      if (output.length === maximum - 1) {
-        output.push(current.trimEnd() + "…");
-        return output;
-      }
-      output.push(current.trimEnd());
-      current = "";
-      width = 0;
-    }
-    current += character;
-    width += size;
-  }
-  if (current) output.push(current.trim());
-  return output;
-}
-
-export function renderReadmeSvg(document: ReadmeDocument) {
-  const width = 880;
-  const height = 252 + document.entries.length * 178 + 58;
-  const text = (
-    x: number,
-    y: number,
-    value: string,
-    size = 14,
-    color = "#eef3f7",
-    weight = 400,
-  ) =>
-    `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" font-weight="${weight}">${xml(value)}</text>`;
-  const projects = new Set(
-    document.entries.map((item) => item.repository.toLowerCase()),
-  ).size;
-  const merged = document.entries.some((item) => item.merged === null)
-    ? "—"
-    : String(document.entries.filter((item) => item.merged).length);
-  const cards = document.entries
-    .map((item, index) => {
-      const y = 252 + index * 178;
-      const status =
-        item.merged === null
-          ? "Merge unknown"
-          : item.status === "merged"
-            ? "Merged"
-            : item.status === "open"
-              ? "Open"
-              : "Closed";
-      const statusColor = item.status === "merged" ? "#81e5b3" : "#a7b5c5";
-      return `<g><rect x="28" y="${y}" width="824" height="164" rx="12" fill="#111b26" stroke="#2c3e50"/>
-      ${text(48, y + 28, lines(item.repository, 66)[0], 14, "#81e5b3", 600)}
-      <rect x="702" y="${y + 12}" width="130" height="26" rx="7" fill="#1b2a39"/>
-      ${text(714, y + 30, status, 12, statusColor, 600)}
-      ${lines(item.title, 74, 2)
-        .map((line, i) => text(48, y + 61 + i * 23, line, 18, "#eef3f7", 600))
-        .join("")}
-      ${lines(item.description, 96, 2)
-        .map((line, i) => text(48, y + 107 + i * 18, line, 13, "#a7b5c5"))
-        .join("")}
-      ${text(48, y + 146, `PR #${item.number}`, 12, "#81e5b3")}
-      ${text(630, y + 146, `Created ${item.createdAt.slice(0, 10)}`, 12, "#a7b5c5")}</g>`;
-    })
-    .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="portfolio-title portfolio-description">
-    <title id="portfolio-title">${xml(document.heading)} · @${xml(document.username)}</title>
-    <desc id="portfolio-description">Selected public pull requests. Projects: ${projects}. PRs: ${document.entries.length}. Merged PRs: ${merged}. Source snapshot: ${xml(document.fetchedAt)}.</desc>
-    <rect x="0.5" y="0.5" width="879" height="${height - 1}" rx="16" fill="#0a1017" stroke="#2c3e50"/>
-    <g font-family="Arial, Apple SD Gothic Neo, Malgun Gothic, sans-serif">
-      ${text(28, 36, "contribfolio", 15, "#81e5b3", 700)}
-      ${text(28, 78, lines(document.heading, 50)[0], 28, "#eef3f7", 700)}
-      ${text(28, 104, `@${document.username} · Public contribution portfolio`, 14, "#a7b5c5")}
-      <rect x="28" y="126" width="824" height="78" rx="12" fill="#1b2a39"/>
-      ${[
-        ["Projects", String(projects)],
-        ["PRs", String(document.entries.length)],
-        ["Merged PRs", merged],
-      ]
-        .map(
-          ([label, value], index) =>
-            text(48 + index * 274, 160, value, 26, "#eef3f7", 700) +
-            text(48 + index * 274, 185, label, 13, "#a7b5c5"),
-        )
-        .join("")}
-      ${text(28, 232, `Selected PRs only · Source: latest up to 200 public PRs${document.partial ? " · Partial collection" : ""}`, 12, "#a7b5c5")}
-      ${cards}
-      ${text(28, height - 32, `Source snapshot: ${document.fetchedAt.slice(0, 10)} · Static export`, 12, "#a7b5c5")}
-      ${text(742, height - 32, "contribfolio", 13, "#81e5b3", 600)}
-    </g></svg>`;
-}
-
-function markdown(value: string) {
-  return xml(value).replace(/[\\`*_[\]{}()!|#~]/g, "\\$&");
-}
-
-export function renderReadmeMarkdown(document: ReadmeDocument) {
-  return [
-    `## ${markdown(document.heading)}`,
-    "",
-    `![${markdown(document.heading)} by @${document.username}](./assets/${readmeFilename(document.username)})`,
-    "",
-    "<details>",
-    "<summary>Selected pull requests</summary>",
-    "",
-    ...document.entries.flatMap((item) => [
-      `- **[${markdown(item.repository)} #${item.number} · ${markdown(item.title)}](${item.url})** · ${item.merged === null ? "Merge unknown" : item.status === "merged" ? "Merged" : item.status === "open" ? "Open" : "Closed"}`,
-      ...(item.description ? [`  ${markdown(item.description)}`] : []),
-    ]),
-    "",
-    "</details>",
-    "",
-    `<sub>Selected public PRs only · Source snapshot: ${document.fetchedAt.slice(0, 10)} · Static export${document.partial ? " · Partial source collection" : ""}</sub>`,
-    "",
-  ].join("\n");
 }
