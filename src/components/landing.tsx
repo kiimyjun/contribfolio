@@ -55,9 +55,10 @@ export function Landing({
             나만의 포트폴리오로.
           </span>
         </h1>
-        <p className="mx-auto mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-          사용자명만 입력하면 프로젝트별 PR·Issue 대시보드가 열려요. README
-          카드로 만들어 프로필에 바로 붙일 수 있어요.
+        <p className="mx-auto mt-6 max-w-xl text-base leading-7 text-balance break-keep text-muted-foreground sm:text-lg sm:leading-8">
+          사용자명만 입력하면 프로젝트별 PR·Issue 대시보드가 열려요.
+          <br />
+          README 카드로 만들어 프로필에 바로 붙일 수 있어요.
         </p>
         <SearchForm
           variant="hero"
