@@ -47,8 +47,6 @@ export type ReadmeGroup = {
 export type ReadmeDocument = {
   username: string;
   heading: string;
-  fetchedAt: string;
-  partial: boolean;
   entries: ReadmeEntry[];
   groups: ReadmeGroup[];
 };
@@ -167,27 +165,9 @@ export function createReadmeDocument(
   return {
     username,
     heading: singleLine(heading, 48) || "Open Source Contributions",
-    fetchedAt: data.prs.coverage.fetchedAt,
-    partial:
-      data.prs.coverage.status === "partial" ||
-      (entries.some((item) => item.kind === "issue") &&
-        data.issues.coverage.status !== "complete"),
     entries,
     groups: [...groups.values()],
   };
-}
-
-export function getDefaultSelections(
-  data: PortfolioData,
-): PortfolioSelection[] {
-  const merged = data.prs.items.filter(
-    (item) => item.kind === "pr" && item.merged === true,
-  );
-  return (
-    merged.length ? merged : data.prs.items.filter((item) => item.kind === "pr")
-  )
-    .slice(0, 3)
-    .map(selectionFor);
 }
 
 export function selectionFor(item: ContributionItem): PortfolioSelection {

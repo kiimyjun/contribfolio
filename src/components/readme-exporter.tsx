@@ -35,7 +35,6 @@ import {
 import type { ContributionItem } from "@/lib/github/contributions";
 import {
   createReadmeDocument,
-  getDefaultSelections,
   parseContributionId,
   parsePublicIssueUrl,
   pruneIssueSelections,
@@ -195,9 +194,7 @@ function PortfolioEditor({
   const prefix = useId();
   const top = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<StepId>("select");
-  const [selections, setSelections] = useState<PortfolioSelection[]>(() =>
-    getDefaultSelections(data),
-  );
+  const [selections, setSelections] = useState<PortfolioSelection[]>([]);
   const [extraIssues, setExtraIssues] = useState<ContributionItem[]>([]);
   const [heading, setHeading] = useState("Open Source Contributions");
   const [search, setSearch] = useState("");
@@ -715,7 +712,7 @@ function PortfolioEditor({
           <ReadmePreview document={readme} layout={layout} scheme={scheme} />
           <p className="text-xs leading-5 text-muted-foreground">
             {layout === "linked"
-              ? "같은 저장소의 PR·Issue는 카드 한 장으로 묶여요. 카드를 누르면 그 저장소에 올린 내 PR 목록이 열리고, 개별 PR·Issue 링크는 카드 아래 접힌 목록에 있어요."
+              ? "같은 저장소의 PR·Issue는 카드 한 장으로 묶여요. 카드를 누르면 그 저장소에 올린 내 PR 목록이 열려요."
               : "포트폴리오 전체를 이미지 한 장으로 넣어요. 저장소별로 눌러서 이동하려면 '저장소별 카드'를 선택하세요."}
           </p>
         </section>

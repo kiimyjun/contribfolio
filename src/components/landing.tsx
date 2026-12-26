@@ -43,19 +43,12 @@ export function Landing({
         className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(to_right,rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.035)_1px,transparent_1px)] [mask-image:radial-gradient(70%_50%_at_50%_0%,black,transparent)] bg-[size:48px_48px]"
       />
 
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5">
+      <header className="mx-auto w-full max-w-6xl px-6 py-5">
         <Logo />
-        <span className="hidden rounded-full border bg-card/60 px-3 py-1 text-xs text-muted-foreground sm:inline">
-          공개 GitHub 데이터 · 로그인 불필요
-        </span>
       </header>
 
       <main className="mx-auto w-full max-w-3xl px-6 pt-16 pb-20 text-center sm:pt-24">
-        <p className="mx-auto inline-flex items-center gap-2 rounded-full border bg-card/60 px-3 py-1 text-xs font-medium text-muted-foreground">
-          <span className="size-1.5 rounded-full bg-merged" />
-          Open source contribution portfolio
-        </p>
-        <h1 className="mt-6 text-4xl leading-[1.15] font-bold tracking-tight text-balance sm:text-6xl">
+        <h1 className="text-4xl leading-[1.15] font-bold tracking-tight text-balance sm:text-6xl">
           오픈소스에 남긴 기여,
           <br />
           <span className="bg-gradient-to-r from-foreground via-[#d8c6ff] to-merged bg-clip-text text-transparent">
@@ -63,8 +56,8 @@ export function Landing({
           </span>
         </h1>
         <p className="mx-auto mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-          사용자명만 입력하면 프로젝트별 PR·Issue 대시보드가 열려요. 대표 기여는
-          README 카드로 만들어 프로필에 바로 붙일 수 있어요.
+          사용자명만 입력하면 프로젝트별 PR·Issue 대시보드가 열려요. README
+          카드로 만들어 프로필에 바로 붙일 수 있어요.
         </p>
         <SearchForm
           variant="hero"
@@ -93,13 +86,6 @@ export function Landing({
           </article>
         ))}
       </section>
-
-      <footer className="mt-auto border-t">
-        <p className="mx-auto max-w-6xl px-6 py-6 text-xs leading-5 text-muted-foreground">
-          공개 정보만 조회해요. PR·Issue는 수집 범위 내에서 집계하며, 코드 리뷰
-          집계는 준비 중이에요.
-        </p>
-      </footer>
     </div>
   );
 }

@@ -1,6 +1,5 @@
 import {
   createReadmeDocument,
-  getDefaultSelections,
   selectionFor,
 } from "../src/lib/github/portfolio.ts";
 
@@ -52,10 +51,10 @@ export function category(items) {
 export function portfolio(prs = [pr(1), pr(2), pr(3)], issues = [issue(101)]) {
   return { username: "KiimyJun", prs: category(prs), issues: category(issues) };
 }
-export function document(data = portfolio(), items) {
+export function document(data = portfolio(), items = data.prs.items) {
   return createReadmeDocument(
     data,
-    items ? items.map(selectionFor) : getDefaultSelections(data),
+    items.map(selectionFor),
     "Open Source Contributions",
   );
 }
