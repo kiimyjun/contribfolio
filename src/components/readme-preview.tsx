@@ -2,7 +2,6 @@ import Image from "next/image";
 import { BookOpen } from "lucide-react";
 import type { ReadmeDocument } from "@/lib/github/portfolio";
 import {
-  contributionStatus,
   getRepositoryCards,
   README_CARD_WIDTH,
   README_OVERVIEW_WIDTH,
@@ -68,10 +67,6 @@ export function ReadmePreview({
             >
               {document.heading}
             </h2>
-            <p className="mt-4 text-xs opacity-75">
-              Selected public contributions only · Source snapshot (UTC):{" "}
-              {document.fetchedAt.slice(0, 10)}
-            </p>
             {cards.map((card) => (
               <a
                 key={card.key}
@@ -91,40 +86,6 @@ export function ReadmePreview({
                 />
               </a>
             ))}
-            <details className="mt-4">
-              <summary className="cursor-pointer">
-                Original contributions and full descriptions
-              </summary>
-              {document.groups.map((group) => (
-                <div key={group.repository} className="mt-3">
-                  <h3 className="font-semibold">{group.name}</h3>
-                  <ul className="mt-1 list-disc space-y-1 pl-6">
-                    {[...group.prs, ...group.issues].map((item) => (
-                      <li key={item.id}>
-                        <a
-                          href={item.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={dark ? "text-[#4493f8]" : "text-[#0969da]"}
-                        >
-                          {item.kind === "pr" ? "PR" : "Related Issue"} #
-                          {item.number} · {item.title}
-                        </a>{" "}
-                        · {contributionStatus(item)}
-                        {item.description && (
-                          <span className="block opacity-80">
-                            {item.description}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </details>
-            <p className="mt-4 text-xs opacity-75">
-              Cards update daily with GitHub Actions.
-            </p>
           </>
         )}
       </div>

@@ -36,7 +36,6 @@ export function renderActionReadme(
     document,
     (card) =>
       `./${ACTION_OUTPUT_DIRECTORY}/${repositoryCardPath(card.repository)}`,
-    "Cards update daily with GitHub Actions.",
   );
 }
 

@@ -25,7 +25,10 @@ import {
   renderActionReadme,
   renderActionWorkflow,
 } from "../src/lib/github/readme-action.ts";
-import { getRepositoryCards } from "../src/lib/github/readme-renderer.ts";
+import {
+  getRepositoryCards,
+  renderReadmeSvg,
+} from "../src/lib/github/readme-renderer.ts";
 import { selectionFor } from "../src/lib/github/portfolio.ts";
 import { pr, issue, portfolio, document } from "./portfolio-fixtures.mjs";
 
@@ -104,7 +107,7 @@ test("workflow uses an automatic token, schedule, pinned version and commits onl
   );
 });
 
-test("linked README embeds one card per repository and keeps every original link in details", () => {
+test("linked README contains only the heading and one linked card per repository", () => {
   const items = [pr(1), pr(2, { repository: "another/project" }), issue(101)];
   const value = document(
     portfolio(
@@ -137,13 +140,10 @@ test("linked README embeds one card per repository and keeps every original link
     repositoryCardPath(cards[1].repository),
   );
   assert.throws(() => repositoryCardPath("../escape"));
-  const details = renderActionReadme(value).split("<details>")[1];
-  for (const url of [
-    "https://github.com/community/project/pull/1",
-    "https://github.com/community/project/issues/101",
-    "https://github.com/another/project/pull/2",
-  ])
-    assert.ok(details.includes(`](${url})`), url);
+  assert.equal(
+    $.root().text().replace(/\s+/g, " ").trim(),
+    "## Open Source Contributions",
+  );
   assert.doesNotMatch(
     renderActionReadme(value),
     /api\/github|config=|data:image|GITHUB_TOKEN/,
@@ -151,6 +151,18 @@ test("linked README embeds one card per repository and keeps every original link
   assert.equal(
     renderActionReadme(value, "overview"),
     "![Open Source Contributions](./profile-contribfolio/contributions.svg)\n",
+  );
+});
+
+test("overview image shows only the heading, totals and cards", () => {
+  const $ = load(renderReadmeSvg(document()), { xml: true });
+  assert.deepEqual(
+    $("svg > g")
+      .first()
+      .children("text")
+      .map((_, element) => $(element).text())
+      .get(),
+    ["Open Source Contributions", "1", "Project", "3", "PRs", "3", "Merged"],
   );
 });
 

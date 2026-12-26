@@ -92,7 +92,6 @@ type TextOptions = {
   tone?: ContributionTone;
   weight?: number;
   anchor?: "start" | "middle" | "end";
-  spacing?: number;
 };
 function paint({ fill = "fg", tone }: Pick<TextOptions, "fill" | "tone">) {
   return tone
@@ -100,8 +99,8 @@ function paint({ fill = "fg", tone }: Pick<TextOptions, "fill" | "tone">) {
     : `class="${fill}" fill="${palette.light[fill]}"`;
 }
 function textAttributes(x: number, y: number, options: TextOptions) {
-  const { size = 14, weight = 400, anchor, spacing } = options;
-  return `x="${x}" y="${y}" ${paint(options)} font-size="${size}"${weight === 400 ? "" : ` font-weight="${weight}"`}${anchor && anchor !== "start" ? ` text-anchor="${anchor}"` : ""}${spacing ? ` letter-spacing="${spacing}"` : ""}`;
+  const { size = 14, weight = 400, anchor } = options;
+  return `x="${x}" y="${y}" ${paint(options)} font-size="${size}"${weight === 400 ? "" : ` font-weight="${weight}"`}${anchor && anchor !== "start" ? ` text-anchor="${anchor}"` : ""}`;
 }
 function text(x: number, y: number, value: string, options: TextOptions = {}) {
   return `<text ${textAttributes(x, y, options)}>${escapeXml(value)}</text>`;
@@ -461,7 +460,7 @@ export function getRepositoryCards(
 }
 
 const OVERVIEW_PADDING = 24;
-const OVERVIEW_CONTENT_TOP = 152;
+const OVERVIEW_CONTENT_TOP = 116;
 
 function overviewLayout(document: ReadmeDocument) {
   let y = OVERVIEW_CONTENT_TOP;
@@ -501,36 +500,24 @@ export function renderReadmeSvg(
     .map(([value, label], index) => {
       const x = width - OVERVIEW_PADDING - (stats.length - 1 - index) * 88;
       return (
-        text(x, 76, value, { size: 26, weight: 700, anchor: "end" }) +
-        text(x, 98, label, { size: 12, fill: "mt", anchor: "end" })
+        text(x, 48, value, { size: 26, weight: 700, anchor: "end" }) +
+        text(x, 70, label, { size: 12, fill: "mt", anchor: "end" })
       );
     })
     .join("");
   const headingRight = width - OVERVIEW_PADDING - (stats.length - 1) * 88 - 90;
   const header =
-    text(OVERVIEW_PADDING, 44, "CONTRIBFOLIO · SELECTED WORK", {
-      size: 11,
-      weight: 600,
-      fill: "mt",
-      spacing: 1.2,
-    }) +
     text(
       OVERVIEW_PADDING,
-      80,
+      58,
       lines(
         document.heading,
         Math.floor((headingRight - OVERVIEW_PADDING) / 14),
       )[0],
       { size: 26, weight: 700 },
     ) +
-    text(
-      OVERVIEW_PADDING,
-      106,
-      `Public contributions · Snapshot ${formatDate(document.fetchedAt)} (UTC)${document.partial ? " · Partial collection" : ""}`,
-      { size: 13, fill: "mt" },
-    ) +
     statsMarkup +
-    `<line x1="${OVERVIEW_PADDING}" y1="128.5" x2="${width - OVERVIEW_PADDING}" y2="128.5" class="ln" stroke="${palette.light.ln}"/>`;
+    `<line x1="${OVERVIEW_PADDING}" y1="92.5" x2="${width - OVERVIEW_PADDING}" y2="92.5" class="ln" stroke="${palette.light.ln}"/>`;
   const fragments = placed
     .map(
       (fragment) =>
@@ -565,10 +552,8 @@ export function renderReadmeMarkdown(
   baseUrl: string,
   token: string,
 ) {
-  return renderReadmeWithImages(
-    document,
-    (fragment) => cardImageUrl(baseUrl, document.username, token, fragment),
-    "Cards update through contribfolio. GitHub image caching may delay changes.",
+  return renderReadmeWithImages(document, (fragment) =>
+    cardImageUrl(baseUrl, document.username, token, fragment),
   );
 }
 
@@ -577,14 +562,8 @@ type ReadmeImage = { href: string; src: string; alt: string };
 function readmeMarkdown(
   document: ReadmeDocument,
   imagesFor: (group: ReadmeGroup) => ReadmeImage[],
-  footer: string,
 ) {
-  const output = [
-    `## ${markdownText(document.heading)}`,
-    "",
-    `<sub>Selected public contributions only · Source snapshot (UTC): ${document.fetchedAt.slice(0, 10)}</sub>`,
-    "",
-  ];
+  const output = [`## ${markdownText(document.heading)}`, ""];
   for (const group of document.groups) {
     output.push("<p>");
     for (const image of imagesFor(group))
@@ -593,22 +572,6 @@ function readmeMarkdown(
       );
     output.push("</p>", "");
   }
-  output.push(
-    "<details>",
-    "<summary>Original contributions and full descriptions</summary>",
-    "",
-  );
-  for (const group of document.groups) {
-    output.push(`### ${markdownText(group.name)}`, "");
-    for (const item of [...group.prs, ...group.issues]) {
-      output.push(
-        `- [${item.kind === "pr" ? "PR" : "Related Issue"} #${item.number} · ${markdownText(item.title)}](${item.url}) · ${contributionStatus(item)}`,
-      );
-      if (item.description) output.push(`  ${markdownText(item.description)}`);
-    }
-    output.push("");
-  }
-  output.push("</details>", "", `<sub>${escapeXml(footer)}</sub>`, "");
   return output.join("\n");
 }
 
@@ -616,48 +579,39 @@ function readmeMarkdown(
 export function renderReadmeWithImages(
   document: ReadmeDocument,
   imageUrl: (fragment: CardFragment) => string,
-  footer: string,
 ) {
   const fragments = getReadmeFragments(document);
-  return readmeMarkdown(
-    document,
-    (group) =>
-      fragments
-        .filter(
-          (fragment) =>
-            fragment.repository.toLowerCase() ===
-            group.repository.toLowerCase(),
-        )
-        .map((fragment) => ({
-          href: fragment.targetUrl,
-          src: imageUrl(fragment),
-          alt: fragment.alt,
-        })),
-    footer,
+  return readmeMarkdown(document, (group) =>
+    fragments
+      .filter(
+        (fragment) =>
+          fragment.repository.toLowerCase() === group.repository.toLowerCase(),
+      )
+      .map((fragment) => ({
+        href: fragment.targetUrl,
+        src: imageUrl(fragment),
+        alt: fragment.alt,
+      })),
   );
 }
 
-/** One image per repository; every original link stays in the details list. */
+/** One image per repository, linked to the author's pull requests in it. */
 export function renderGroupedReadme(
   document: ReadmeDocument,
   imageUrl: (card: RepositoryCard) => string,
-  footer: string,
 ) {
   const cards = getRepositoryCards(document);
-  return readmeMarkdown(
-    document,
-    (group) =>
-      cards
-        .filter(
-          (card) =>
-            card.repository.toLowerCase() === group.repository.toLowerCase(),
-        )
-        .map((card) => ({
-          href: card.targetUrl,
-          src: imageUrl(card),
-          alt: card.alt,
-        })),
-    footer,
+  return readmeMarkdown(document, (group) =>
+    cards
+      .filter(
+        (card) =>
+          card.repository.toLowerCase() === group.repository.toLowerCase(),
+      )
+      .map((card) => ({
+        href: card.targetUrl,
+        src: imageUrl(card),
+        alt: card.alt,
+      })),
   );
 }
 

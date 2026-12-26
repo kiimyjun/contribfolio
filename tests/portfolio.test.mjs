@@ -3,7 +3,6 @@ import { mock, test } from "node:test";
 import { load } from "cheerio";
 import {
   createReadmeDocument,
-  getDefaultSelections,
   parseContributionId,
   parsePublicIssueUrl,
   pruneIssueSelections,
@@ -36,27 +35,6 @@ function code(value) {
     }),
   );
 }
-
-test("default selection prefers three merged PRs and falls back without inventing activity", () => {
-  assert.deepEqual(
-    getDefaultSelections(
-      portfolio([
-        pr(1, { merged: false, status: "open" }),
-        pr(2),
-        pr(3),
-        pr(4),
-        pr(5),
-      ]),
-    ).map((item) => item.id),
-    [pr(2).id, pr(3).id, pr(4).id],
-  );
-  assert.equal(
-    getDefaultSelections(portfolio([pr(1, { merged: false, status: "open" })]))
-      .length,
-    1,
-  );
-  assert.deepEqual(getDefaultSelections(portfolio([])), []);
-});
 
 test("groups same repository case insensitively and keeps identically named repositories separate", () => {
   const data = portfolio(
@@ -133,7 +111,7 @@ test("unavailable or malformed public sources cannot be exported", () => {
 
 test("retains edits, order, Unicode and canonical original links without changing source", () => {
   const data = portfolio([pr(1, { url: "javascript:bad" }), pr(2)]);
-  const selections = getDefaultSelections(data).reverse();
+  const selections = data.prs.items.map(selectionFor).reverse();
   selections[1] = {
     ...selections[1],
     title: "음성 재생 개선",
@@ -273,9 +251,8 @@ test("untrusted text remains text in images and generated README, with no execut
   assert.match(markup, /&lt;script&gt;/);
 });
 
-test("shortens long preview text and keeps full edited content in README details", () => {
+test("shortens long text in the overview image", () => {
   const data = portfolio();
-  data.prs.coverage.status = "partial";
   const value = createReadmeDocument(
     data,
     [
@@ -288,8 +265,6 @@ test("shortens long preview text and keeps full edited content in README details
     "Title",
   );
   assert.match(renderReadmeSvg(value), /…/);
-  assert.match(renderReadmeSvg(value), /Partial collection/);
-  assert.equal(code(value).includes(value.entries[0].description), true);
 });
 
 test("parses canonical IDs and public issue URLs, rejecting unsafe or malformed targets", () => {
