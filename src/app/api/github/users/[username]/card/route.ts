@@ -1,4 +1,4 @@
-import { getPublicPortfolio } from "@/lib/server/github/contributions";
+import { getPublicCardSource } from "@/lib/server/github/contributions";
 import {
   getPublicIssue,
   getPublicPullRequest,
@@ -14,7 +14,7 @@ export async function GET(
   return createReadmeCardResponse(
     username,
     new URL(request.url).searchParams,
-    getPublicPortfolio,
+    getPublicCardSource,
     getPublicIssue,
     getPublicPullRequest,
   );

@@ -1,13 +1,15 @@
 import type { ReadmeDocument } from "@/lib/github/portfolio";
 import { REPOSITORY_PATTERN } from "@/lib/github/portfolio";
 import { encodeReadmeConfig } from "@/lib/github/readme-config";
-import { renderGroupedReadme } from "@/lib/github/readme-renderer";
+import {
+  renderGroupedReadme,
+  type ReadmeLayout,
+} from "@/lib/github/readme-renderer";
 
 export const ACTION_CONFIG_LIMIT = 24000;
 export const ACTION_OUTPUT_DIRECTORY = "profile-contribfolio";
 export const ACTION_WORKFLOW_PATH = ".github/workflows/contribfolio.yml";
 export const DEFAULT_ACTION_REF = "actions-v1";
-export type ReadmeLayout = "linked" | "overview";
 
 export function normalizeActionRef(ref: string | undefined) {
   return ref && /^[a-f\d]{40}$/i.test(ref)
