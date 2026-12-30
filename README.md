@@ -4,9 +4,11 @@
 
 GitHub 사용자명으로 공개 프로필과 외부 프로젝트별 PR·Merged PR·Issue 횟수, 원문으로 연결되는 상세 기여 이력을 확인할 수 있습니다. PR과 관련 Issue를 저장소별로 묶은 카드를 Markdown 한 줄로 README에 넣을 수 있습니다.
 
+GitHub로 로그인하면 자신의 대시보드에서 Pull Shark 배지의 다음 등급까지 진행률을 볼 수 있습니다. 허용한 비공개 저장소의 PR도 합산합니다. 다른 기능은 로그인 없이 이용할 수 있습니다.
+
 ## 기술 스택
 
-Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Recharts, Octokit, Cheerio, Vercel.
+Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Recharts, Octokit, oauth4webapi, iron-session, Cheerio, Vercel.
 
 ## 로컬 실행
 
@@ -30,10 +32,16 @@ npm run dev
 
 ## 환경변수
 
-| 변수                   | 용도                                      | 필수 여부 |
-| ---------------------- | ----------------------------------------- | --------- |
-| `GITHUB_TOKEN`         | 서버의 GitHub API 요청 인증               | 선택      |
-| `NEXT_PUBLIC_SITE_URL` | README 카드 이미지의 공개 HTTPS 루트 주소 | 선택      |
+| 변수                       | 용도                                                   | 필수 여부      |
+| -------------------------- | ------------------------------------------------------ | -------------- |
+| `GITHUB_TOKEN`             | 서버의 공개 GitHub API 요청 인증                       | 선택           |
+| `NEXT_PUBLIC_SITE_URL`     | README 카드 이미지의 공개 HTTPS 루트 주소              | 선택           |
+| `GITHUB_APP_CLIENT_ID`     | GitHub App의 Client ID                                 | 로그인 사용 시 |
+| `GITHUB_APP_CLIENT_SECRET` | GitHub App의 Client secret                             | 로그인 사용 시 |
+| `GITHUB_APP_SLUG`          | GitHub App 주소 `github.com/apps/{slug}`의 마지막 부분 | 로그인 사용 시 |
+| `SESSION_SECRET`           | 세션 쿠키를 암호화하는 32자 이상의 임의 문자열         | 로그인 사용 시 |
+
+로그인용 변수 네 개가 모두 있어야 로그인 버튼이 표시됩니다. 하나라도 없으면 로그인과 배지 진행률만 꺼지고 공개 기능은 그대로 동작합니다. 발급 방법은 [GitHub 로그인 설정](#github-로그인-설정)을 참고합니다.
 
 토큰 없이 공개 REST API를 호출하면 낮은 호출 한도가 적용됩니다. 토큰에는 공개 데이터 조회에 필요한 최소 권한을 부여하고, `.env.local` 또는 배포 환경변수에만 저장합니다. `NEXT_PUBLIC_` 접두어를 붙이지 않습니다. `.env.example`에는 실제 값을 넣지 않습니다.
 
@@ -57,6 +65,8 @@ npm run dev
 | `src/app`                  | App Router 페이지와 API                 |
 | `src/components/ui`        | 기본 UI 컴포넌트                        |
 | `src/lib/server`           | 서버 전용 환경변수 및 GitHub 클라이언트 |
+| `src/lib/server/auth`      | GitHub 로그인과 세션                    |
+| `src/lib/achievements`     | 배지 등급 기준과 진행률 계산            |
 | `.github/workflows/ci.yml` | PR 및 main 검사                         |
 
 ## 공개 프로필 API
@@ -167,6 +177,101 @@ GitHub 이미지 프록시는 너무 긴 주소를 `414`로 거부합니다. 이
 카드 API는 설정·대상·공개 소스·작성자를 검증하며, 잘못된 요청은 `400 INVALID_QUERY`, 확인할 수 없는 PR은 `404 CONTRIBUTION_NOT_FOUND`를 반환합니다. 사용자 토큰은 공유 코드에 포함하지 않습니다.
 
 `/api/health`에서는 앱 상태를 확인할 수 있습니다.
+
+## Achievement Progress
+
+로그인한 계정의 GitHub 사용자 ID와 검색한 프로필의 ID가 같을 때만 대시보드에 진행률을 표시합니다. 다른 사람을 검색하면 요청도 보내지 않습니다. README 카드, SVG, 공개 API에는 이 값이 포함되지 않습니다.
+
+| Pull Shark 등급 | 병합된 PR |
+| --------------- | --------- |
+| Locked          | 0~1       |
+| Base            | 2         |
+| Bronze          | 16        |
+| Silver          | 128       |
+| Gold            | 1024      |
+
+진행률은 `누적 개수 / 다음 등급 기준 × 100`입니다. 실제 GitHub 배지와 다를 수 있는 추정치입니다.
+
+GitHub 검색 결과의 전체 개수만 사용하며, 저장소 이름과 PR 제목·본문은 저장하거나 응답에 넣지 않습니다. 본인 소유 저장소를 포함합니다. 다음 비공개 PR은 집계할 수 없습니다.
+
+- GitHub App을 설치하지 않은 계정이나 조직의 저장소
+- 설치할 때 선택하지 않은 저장소
+- SAML SSO 인증이 필요한 조직 중 아직 인증하지 않은 곳
+
+새 배지는 `src/lib/achievements/definitions.ts`에 등급을, `src/lib/server/github/achievement-service.ts`의 `counters`에 집계 방법을 추가합니다.
+
+### 개인 진행률 API
+
+`GET /api/me/achievements`는 세션의 계정만 조회하며 사용자명이나 ID를 받지 않습니다. 모든 응답은 `Cache-Control: private, no-store`입니다.
+
+| 상태 코드    | 의미                                                                                            |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `200`        | 조회 성공. 일부만 조회했으면 `partial`이 `true`이고, 읽지 못한 쪽은 `unavailable`과 이유를 반환 |
+| `401`        | 로그인하지 않음, 토큰 만료 또는 권한 철회                                                       |
+| `429`        | 계정당 분당 6회 또는 GitHub 한도 초과. `Retry-After` 포함                                       |
+| `502`, `503` | GitHub 조회 실패                                                                                |
+
+### 로그인과 세션
+
+- GitHub App의 사용자 인증(OAuth)에 `state`와 PKCE(S256)를 적용합니다.
+- 액세스 토큰은 암호화한 `HttpOnly`, `Secure`, `SameSite=Lax` 쿠키에만 있습니다. 데이터베이스나 브라우저 저장소에 저장하지 않습니다.
+- 세션은 최대 8시간이며 갱신 토큰은 보관하지 않습니다. 만료되면 다시 로그인합니다.
+- 로그아웃하면 쿠키를 지우고 GitHub에서도 토큰을 폐기합니다.
+- 사용자 토큰과 `GITHUB_TOKEN`은 서로 다른 클라이언트에서만 사용합니다.
+
+추가 인프라와 비용은 없습니다. 요청 제한은 서버 인스턴스별 메모리에서 처리하고, GitHub의 사용자별 한도가 함께 적용됩니다.
+
+## GitHub 로그인 설정
+
+### 1. GitHub App 등록
+
+[새 GitHub App](https://github.com/settings/apps/new)에서 다음과 같이 입력합니다.
+
+| 항목                                                   | 값                                                  |
+| ------------------------------------------------------ | --------------------------------------------------- |
+| GitHub App name                                        | 원하는 이름                                         |
+| Homepage URL                                           | `https://contribfolio.vercel.app`                   |
+| Callback URL                                           | `https://contribfolio.vercel.app/api/auth/callback` |
+| Callback URL 추가                                      | `http://localhost:3000/api/auth/callback`           |
+| Callback URL의 wildcard matching                       | 끔                                                  |
+| Expire user authorization tokens                       | 켬                                                  |
+| Request user authorization (OAuth) during installation | 끔                                                  |
+| Setup URL                                              | `https://contribfolio.vercel.app/api/auth/setup`    |
+| Redirect on update                                     | 켬                                                  |
+| Webhook의 Active                                       | 끔                                                  |
+| Where can this GitHub App be installed?                | Any account                                         |
+
+`Request user authorization (OAuth) during installation`을 켜면 앱을 설치할 때 이 사이트에서 시작하지 않은 로그인이 Callback URL로 들어와 거부됩니다.
+
+권한은 다음 두 가지만 사용합니다.
+
+| 구분                   | 권한          | 수준                  |
+| ---------------------- | ------------- | --------------------- |
+| Repository permissions | Pull requests | Read-only             |
+| Repository permissions | Metadata      | Read-only (자동 선택) |
+
+Contents, 쓰기 권한, Organization permissions, Account permissions는 모두 `No access`로 둡니다.
+
+### 2. 환경변수 발급
+
+- `GITHUB_APP_CLIENT_ID`: App 설정 화면의 **Client ID**입니다. App ID가 아닙니다.
+- `GITHUB_APP_CLIENT_SECRET`: 같은 화면의 **Client secrets**에서 새로 발급합니다.
+- `GITHUB_APP_SLUG`: 공개 주소가 `https://github.com/apps/my-app`이면 `my-app`입니다.
+- `SESSION_SECRET`: 아래 명령으로 만듭니다. 바꾸면 모든 사용자가 로그아웃됩니다.
+
+```bash
+openssl rand -base64 48
+```
+
+Private key와 Webhook secret은 사용하지 않습니다. 네 값 모두 서버에서만 읽으므로 `NEXT_PUBLIC_`을 붙이지 않습니다.
+
+### 3. 등록 위치
+
+- **로컬**: `.env.local`에 추가하고 개발 서버를 다시 시작한 뒤 `http://localhost:3000`으로 접속합니다. 다른 포트를 쓰면 그 주소도 Callback URL에 추가합니다.
+- **Vercel**: Project의 Settings → Environment Variables에서 **Production**에만 추가하고 다시 배포합니다. `SESSION_SECRET`은 로컬과 다른 값을 사용합니다. Preview 주소는 배포마다 달라지므로 Preview에는 추가하지 않습니다. 이때 Preview에서는 로그인 버튼이 표시되지 않습니다.
+- **다른 도메인**: `https://{도메인}/api/auth/callback`을 Callback URL에 추가합니다.
+
+Setup URL은 하나만 등록할 수 있어 로컬에서 앱을 설치하면 운영 주소로 이동합니다. 로컬 화면으로 돌아와 진행률을 다시 조회합니다.
 
 ## 저장소 파일 관리
 

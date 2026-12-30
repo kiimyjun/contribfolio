@@ -29,6 +29,7 @@ test("returns an explicit public field whitelist, preserves empty values and use
   const profile = await loadPublicProfile(" @KiimyJun ", request);
   assert.equal(request.mock.calls[0].arguments[0].username, "kiimyjun");
   assert.deepEqual(profile, {
+    id: 169520290,
     username: "KiimyJun",
     name: null,
     bio: null,

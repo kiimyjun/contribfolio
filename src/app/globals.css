@@ -19,6 +19,9 @@
   --color-ring: var(--ring);
   --color-merged: var(--merged);
   --color-open: var(--open);
+  --color-tier-bronze: var(--tier-bronze);
+  --color-tier-silver: var(--tier-silver);
+  --color-tier-gold: var(--tier-gold);
   --font-sans:
     -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo",
     "Pretendard", "Malgun Gothic", "Noto Sans KR", "Noto Sans", Helvetica,
@@ -44,6 +47,9 @@
   --ring: #a1a1aa;
   --merged: #a371f7;
   --open: #3fb950;
+  --tier-bronze: #bc6c25;
+  --tier-silver: #8b949e;
+  --tier-gold: #bf8700;
   --radius: 0.75rem;
   color-scheme: dark;
 }

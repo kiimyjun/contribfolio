@@ -45,6 +45,26 @@ const errors = {
     status: 500,
     message: "데이터를 불러오지 못했어요. 잠시 후 다시 시도해주세요.",
   },
+  UNAUTHENTICATED: {
+    status: 401,
+    message: "GitHub 로그인이 필요해요.",
+  },
+  SESSION_EXPIRED: {
+    status: 401,
+    message: "로그인이 만료됐어요. 다시 로그인해주세요.",
+  },
+  TOO_MANY_REQUESTS: {
+    status: 429,
+    message: "조회가 너무 잦아요.",
+  },
+  CROSS_SITE_REQUEST: {
+    status: 403,
+    message: "이 사이트에서 보낸 요청만 처리할 수 있어요.",
+  },
+  LOGIN_UNAVAILABLE: {
+    status: 503,
+    message: "GitHub 로그인이 설정되지 않았어요.",
+  },
 } satisfies Record<GitHubErrorCode, { status: number; message: string }>;
 
 export class GitHubApiError extends Error {

@@ -2,7 +2,14 @@ import Link from "next/link";
 import { Octicon } from "@/components/contribution-status";
 import { cn } from "@/lib/utils";
 
-export function Logo({ className }: { className?: string }) {
+export function Logo({
+  className,
+  compact = false,
+}: {
+  className?: string;
+  /** Shows only the mark on phones, to leave room for a crowded header. */
+  compact?: boolean;
+}) {
   return (
     <Link
       href="/"
@@ -14,7 +21,9 @@ export function Logo({ className }: { className?: string }) {
       <span className="flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#c4a5ff] to-merged text-[#140a26]">
         <Octicon name="git-merge" className="size-3.5" />
       </span>
-      contribfolio
+      <span className={cn(compact && "sr-only sm:not-sr-only")}>
+        contribfolio
+      </span>
     </Link>
   );
 }

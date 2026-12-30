@@ -20,7 +20,7 @@ export function formatCount(value: number | null) {
   return value === null ? "—" : value.toLocaleString("ko-KR");
 }
 
-function Skeleton({ className }: { className?: string }) {
+export function Skeleton({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"

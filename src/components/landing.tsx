@@ -1,5 +1,6 @@
 import { LayoutDashboard, RefreshCw, SquareMousePointer } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
+import { AccountMenu, type LoginNotice } from "@/components/account-menu";
 import { Logo } from "@/components/logo";
 import { SearchForm } from "@/components/search-form";
 
@@ -28,9 +29,13 @@ const features: {
 export function Landing({
   error,
   defaultValue,
+  loginEnabled,
+  loginNotice,
 }: {
   error?: string;
   defaultValue?: string;
+  loginEnabled: boolean;
+  loginNotice?: LoginNotice;
 }) {
   return (
     <div className="relative isolate flex min-h-svh flex-col overflow-hidden">
@@ -43,8 +48,9 @@ export function Landing({
         className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(to_right,rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.035)_1px,transparent_1px)] [mask-image:radial-gradient(70%_50%_at_50%_0%,black,transparent)] bg-[size:48px_48px]"
       />
 
-      <header className="mx-auto w-full max-w-6xl px-6 py-5">
+      <header className="mx-auto flex h-[4.25rem] w-full max-w-6xl items-center justify-between px-6">
         <Logo />
+        {loginEnabled && <AccountMenu loginNotice={loginNotice} />}
       </header>
 
       <main className="mx-auto w-full max-w-3xl px-6 pt-16 pb-20 text-center sm:pt-24">
