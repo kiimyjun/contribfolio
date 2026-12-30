@@ -1,5 +1,11 @@
-import type { AchievementId } from "@/lib/achievements/definitions";
-import type { AchievementProgress } from "@/lib/achievements/progress";
+import type {
+  AchievementId,
+  AchievementTier,
+} from "@/lib/achievements/definitions";
+import type {
+  AchievementProgress,
+  BadgeEstimate,
+} from "@/lib/achievements/progress";
 import type { ApiFailureResponse } from "@/lib/github/api-error";
 
 /**
@@ -13,9 +19,22 @@ export type SourceCount =
       reason: "not_installed" | "not_permitted" | "rate_limited" | "failed";
     };
 
+/**
+ * What the public GitHub profile shows. A badge that is not there may be hidden
+ * or on a private profile, so that never means it was not earned.
+ */
+export type PublicBadge =
+  | { status: "earned"; tier: AchievementTier }
+  | { status: "not_shown" }
+  | { status: "unavailable" };
+
 export type AchievementResult = {
   id: AchievementId;
-  /** From the sources that were read; a lower bound when `partial`. */
+  /** The tier GitHub itself shows. */
+  badge: PublicBadge;
+  /** Progress from that tier, using the API count where it says more. */
+  estimate: BadgeEstimate;
+  /** From the API count alone; a lower bound when `partial`. */
   progress: AchievementProgress;
   sources: { public: SourceCount; private: SourceCount };
   /** A lookup failed or GitHub returned incomplete results. */

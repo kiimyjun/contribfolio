@@ -21,13 +21,6 @@ type CommitAuthor = { email: string | null; userId: number | null };
 const NOREPLY =
   /^(?:(\d+)\+)?([a-z\d-]+(?:\[bot\])?)@users\.noreply\.github\.com$/i;
 
-/**
- * Addresses that bots and AI tools sign with. They are not people to pair with,
- * and GitHub's own badge does not appear to count them either.
- */
-const TOOL =
-  /\[bot\]@|^(?:noreply@anthropic\.com|cursoragent@cursor\.com|(?:noreply|codex)@openai\.com|(?:\d+\+)?copilot@users\.noreply\.github\.com)$/i;
-
 function belongsTo(user: GitHubAccount, { email, userId }: CommitAuthor) {
   if (userId !== null) return userId === user.id;
   const noreply = NOREPLY.exec(email ?? "");
@@ -38,7 +31,11 @@ function belongsTo(user: GitHubAccount, { email, userId }: CommitAuthor) {
   return Boolean(email && email.toLowerCase() === user.email?.toLowerCase());
 }
 
-/** True only for one commit that names the user and at least one other person. */
+/**
+ * True only for one commit that names the user and at least one other author.
+ * AI tools and bots are authors too: the unlock history on public profiles
+ * lists PRs that were "Coauthored with @claude" and nobody else.
+ */
 export function isCoAuthored(user: GitHubAccount, authors: CommitAuthor[]) {
   const email = (author: CommitAuthor) => author.email?.toLowerCase() ?? null;
   const own = authors.filter((author) => belongsTo(user, author));
@@ -47,9 +44,7 @@ export function isCoAuthored(user: GitHubAccount, authors: CommitAuthor[]) {
     own.length > 0 &&
     authors.some(
       (author) =>
-        !belongsTo(user, author) &&
-        !ownEmails.includes(email(author)) &&
-        !TOOL.test(author.email ?? ""),
+        !belongsTo(user, author) && !ownEmails.includes(email(author)),
     )
   );
 }

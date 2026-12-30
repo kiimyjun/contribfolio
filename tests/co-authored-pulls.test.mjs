@@ -212,19 +212,19 @@ test("Pair Extraordinaire tiers change exactly at their thresholds", () => {
   );
 });
 
-test("only a commit that names the user and another person counts", async () => {
+test("only a commit that names the user and another author counts", async () => {
   const cases = [
     ["the user with a co-author", [[me, friend]], 1],
     ["the user as the co-author", [[friend, me]], 1],
     ["an address without an account", [[me, stranger]], 1],
-    ["a person next to an AI tool", [[me, claude, friend]], 1],
+    ["an AI tool, as GitHub's own badge does", [[me, claude]], 1],
+    ["a bot", [[me, bot]], 1],
+    ["the user as co-author of an AI tool", [[claude, me]], 1],
     ["one pair among ordinary commits", [[me], [friend], [me, friend]], 1],
     ["separate commits by two people", [[me], [friend]], 0],
     ["the user alone", [[me], [me]], 0],
     ["a pair without the user", [[me], [friend, stranger]], 0],
     ["the user listed twice", [[me, me]], 0],
-    ["an AI tool", [[me, claude]], 0],
-    ["a bot", [[me, bot]], 0],
   ];
   for (const visibility of both)
     for (const [name, commits, count] of cases) {
@@ -406,7 +406,8 @@ test("only endpoints open to Pull requests: read are used, and nothing about the
   assert.doesNotMatch(JSON.stringify(body), sentinel);
   assert.doesNotMatch(JSON.stringify(body), /PR_|abc\d|noreply/);
   for (const call of github.calls) {
-    assert.match(call.authorization, new RegExp(`${secrets.token}$`));
+    if (call.name === "profile") assert.equal(call.authorization, null);
+    else assert.match(call.authorization, new RegExp(`${secrets.token}$`));
     assert.equal(call.cache, "no-store");
     assert.equal(call.method, call.name === "graphql" ? "POST" : "GET");
     assert.doesNotMatch(call.url.href, /torvalds|1024025|\/contents|\/git\//);

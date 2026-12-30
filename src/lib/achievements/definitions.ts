@@ -2,8 +2,8 @@ export type AchievementTier = "Base" | "Bronze" | "Silver" | "Gold";
 
 export type AchievementDefinition = {
   name: string;
-  /** What is counted, as in "56 PRs until Silver". */
-  unit: { one: string; other: string };
+  /** What is counted. */
+  unit: string;
   /** Ascending. Anything below the first threshold is locked. */
   tiers: readonly { tier: AchievementTier; threshold: number }[];
   /** GitHub offers no total, so only what could be confirmed is counted. */
@@ -17,7 +17,7 @@ export type AchievementDefinition = {
 export const ACHIEVEMENTS = {
   "pull-shark": {
     name: "Pull Shark",
-    unit: { one: "PR", other: "PRs" },
+    unit: "PR",
     tiers: [
       { tier: "Base", threshold: 2 },
       { tier: "Bronze", threshold: 16 },
@@ -27,7 +27,7 @@ export const ACHIEVEMENTS = {
   },
   "pair-extraordinaire": {
     name: "Pair Extraordinaire",
-    unit: { one: "co-authored PR", other: "co-authored PRs" },
+    unit: "공동 작성 PR",
     tiers: [
       { tier: "Base", threshold: 1 },
       { tier: "Bronze", threshold: 10 },

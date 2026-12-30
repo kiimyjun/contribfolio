@@ -3,9 +3,13 @@ import type { Octokit } from "octokit";
 import {
   ACHIEVEMENTS,
   isAchievementId,
+  type AchievementDefinition,
   type AchievementId,
 } from "@/lib/achievements/definitions";
-import { achievementProgress } from "@/lib/achievements/progress";
+import {
+  achievementProgress,
+  estimateFromBadge,
+} from "@/lib/achievements/progress";
 import type {
   AchievementResult,
   AchievementsData,
@@ -24,6 +28,7 @@ import {
   type Visibility,
 } from "@/lib/server/github/co-authored-pulls";
 import { GitHubApiError, mapUserError } from "@/lib/server/github/errors";
+import { readPublicBadge } from "@/lib/server/github/public-badges";
 
 const headers = { "X-GitHub-Api-Version": "2026-03-10" };
 
@@ -136,6 +141,7 @@ async function loadAchievement(
   session: Pick<Session, "userId">,
   octokit: Octokit,
   id: AchievementId,
+  fetcher: typeof fetch,
 ): Promise<AchievementsData> {
   const [user, privateAccess] = await Promise.all([
     octokit.rest.users.getAuthenticated({ headers }).then(
@@ -148,24 +154,35 @@ async function loadAchievement(
   ]);
   if (user.id !== session.userId) throw new GitHubApiError("SESSION_EXPIRED");
 
-  const sources = await countSources(
-    counters[id],
-    octokit,
-    user,
-    privateAccess,
-  );
+  const [sources, badge] = await Promise.all([
+    countSources(counters[id], octokit, user, privateAccess),
+    readPublicBadge(user, id, fetcher),
+  ]);
+  const definition: AchievementDefinition = ACHIEVEMENTS[id];
   const both = [sources.public, sources.private];
+  const progress = achievementProgress(
+    definition,
+    both.reduce(
+      (sum, source) =>
+        source.status === "unavailable" ? sum : sum + source.count,
+      0,
+    ),
+  );
+  const selectedRepositoriesOnly =
+    privateAccess.status === "available" && privateAccess.selectedOnly;
   const result: AchievementResult = {
     id,
-    sources,
-    progress: achievementProgress(
-      ACHIEVEMENTS[id],
-      both.reduce(
-        (sum, source) =>
-          source.status === "unavailable" ? sum : sum + source.count,
-        0,
-      ),
+    badge,
+    estimate: estimateFromBadge(
+      definition,
+      progress,
+      badge.status === "earned" ? badge.tier : null,
+      Boolean(definition.lowerBound) ||
+        selectedRepositoriesOnly ||
+        both.some(({ status }) => status !== "complete"),
     ),
+    sources,
+    progress,
     partial: both.some(
       (source) =>
         source.status === "incomplete" ||
@@ -175,8 +192,7 @@ async function loadAchievement(
   };
   return {
     userId: user.id,
-    selectedRepositoriesOnly:
-      privateAccess.status === "available" && privateAccess.selectedOnly,
+    selectedRepositoriesOnly,
     achievements: [result],
     fetchedAt: new Date().toISOString(),
   };
@@ -207,6 +223,7 @@ export async function createAchievementsResponse(
         session.data,
         createUserClient(session.data.accessToken, fetcher),
         id,
+        fetcher,
       );
       return Response.json(data, { headers: responseHeaders });
     } catch (error) {

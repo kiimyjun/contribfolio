@@ -83,6 +83,14 @@ test("72 merged PRs are Bronze, 56 short of Silver, at 56.25%", async () => {
     achievements: [
       {
         id: "pull-shark",
+        badge: { status: "not_shown" },
+        estimate: {
+          count: 72,
+          raised: false,
+          minimum: false,
+          next: { tier: "Silver", threshold: 128, remaining: 56 },
+          percent: 56.25,
+        },
         sources: {
           public: { status: "complete", count: 24 },
           private: { status: "complete", count: 48 },
@@ -129,9 +137,11 @@ test("requests use the signed-in user's token, uncached, and never the server to
     else process.env.GITHUB_TOKEN = previous;
   });
   const { github } = await request();
-  assert.equal(github.calls.length, 4);
+  assert.equal(github.calls.length, 5);
   for (const call of github.calls) {
-    assert.match(call.authorization, new RegExp(`${secrets.token}$`));
+    // The public profile page is read anonymously.
+    if (call.name === "profile") assert.equal(call.authorization, null);
+    else assert.match(call.authorization, new RegExp(`${secrets.token}$`));
     assert.equal(call.cache, "no-store");
     assert.equal(call.method, "GET");
   }
