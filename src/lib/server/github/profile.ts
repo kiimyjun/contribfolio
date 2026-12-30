@@ -8,6 +8,6 @@ export const getPublicGitHubProfile = unstable_cache(
     loadPublicProfile(username, (options) =>
       getGitHubClient().rest.users.getByUsername(options),
     ),
-  ["github-public-profile-v1"],
+  ["github-public-profile-v2"],
   { revalidate: 300 },
 );

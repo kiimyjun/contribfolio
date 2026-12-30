@@ -2,6 +2,11 @@
 
 import { RotateCw, UserX } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
+import { AccountMenu, type LoginNotice } from "@/components/account-menu";
+import {
+  AchievementExpiredPanel,
+  AchievementPanel,
+} from "@/components/achievement-panel";
 import { Button } from "@/components/ui/button";
 import { ContributionList } from "@/components/contribution-list";
 import {
@@ -13,6 +18,8 @@ import { Logo } from "@/components/logo";
 import { ReadmeExporter } from "@/components/readme-exporter";
 import { SearchForm } from "@/components/search-form";
 import { useApiResource, type ResourceSpec } from "@/lib/client/api-resource";
+import { isOwnProfile } from "@/lib/client/session-store";
+import { useSession } from "@/lib/client/use-session";
 import type {
   ContributionQuery,
   ContributionsData,
@@ -54,22 +61,35 @@ function contributionsUrl(username: string, query: ContributionQuery) {
   return `/api/github/users/${encodeURIComponent(username)}/contributions?${params}`;
 }
 
-function TopBar({ username }: { username: string }) {
+type LoginProps = { loginEnabled: boolean; loginNotice?: LoginNotice };
+
+function TopBar({
+  username,
+  loginEnabled,
+  loginNotice,
+}: { username: string } & LoginProps) {
   return (
     <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6">
-        <Logo />
+        <Logo compact={loginEnabled} />
         <SearchForm
           variant="compact"
           defaultValue={username}
-          className="relative ml-auto max-w-xs"
+          className="relative ml-auto max-w-xs min-w-0"
         />
+        {loginEnabled && (
+          <AccountMenu username={username} loginNotice={loginNotice} />
+        )}
       </div>
     </header>
   );
 }
 
-export function Dashboard({ username }: { username: string }) {
+export function Dashboard({
+  username,
+  ...login
+}: { username: string } & LoginProps) {
+  const session = useSession(login.loginEnabled);
   const [profileAttempt, setProfileAttempt] = useState(0);
   const profile = useApiResource(
     `/api/github/users/${encodeURIComponent(username)}`,
@@ -125,7 +145,7 @@ export function Dashboard({ username }: { username: string }) {
     const missing = profile.error.code === "USER_NOT_FOUND";
     return (
       <div className="min-h-svh">
-        <TopBar username={username} />
+        <TopBar username={username} {...login} />
         <main className="mx-auto flex max-w-md flex-col items-center px-6 py-24 text-center">
           <span className="flex size-12 items-center justify-center rounded-full border bg-card">
             <UserX
@@ -169,7 +189,7 @@ export function Dashboard({ username }: { username: string }) {
 
   return (
     <div className="min-h-svh">
-      <TopBar username={username} />
+      <TopBar username={username} {...login} />
       <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-8 lg:py-8">
         <aside className="scrollbar-thin space-y-4 lg:sticky lg:top-24 lg:max-h-[calc(100svh-7rem)] lg:self-start lg:overflow-y-auto lg:pb-2">
           <ProfilePanel profile={profile.data} />
@@ -177,6 +197,18 @@ export function Dashboard({ username }: { username: string }) {
             summary={data?.summary ?? null}
             loading={contributions.loading && Boolean(data)}
           />
+          {isOwnProfile(session, profile.data) ? (
+            <AchievementPanel
+              key={session.user!.id}
+              userId={session.user!.id}
+              installUrl={session.installUrl!}
+            />
+          ) : (
+            profile.data &&
+            session.expiredUserId === profile.data.id && (
+              <AchievementExpiredPanel username={username} />
+            )
+          )}
           <ProjectsPanel
             projects={data?.projects ?? null}
             active={query.repository}

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Octokit } from "octokit";
-import type { GitHubProfile } from "@/lib/github/profile";
+import { avatarUrl, type GitHubProfile } from "@/lib/github/profile";
 import { normalizeGitHubUsername } from "@/lib/github/username";
 import {
   createErrorResponse,
@@ -36,9 +36,10 @@ export async function loadPublicProfile(
     }
 
     return {
+      id: data.id,
       username: data.login,
       name: data.name,
-      avatarUrl: `https://avatars.githubusercontent.com/u/${data.id}?v=4&s=192`,
+      avatarUrl: avatarUrl(data.id),
       profileUrl: `https://github.com/${encodeURIComponent(data.login)}`,
       bio: data.bio,
       company: data.company,

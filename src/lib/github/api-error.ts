@@ -8,7 +8,12 @@ export type GitHubErrorCode =
   | "GITHUB_RATE_LIMITED"
   | "GITHUB_UNAVAILABLE"
   | "SERVICE_UNAVAILABLE"
-  | "INTERNAL_ERROR";
+  | "INTERNAL_ERROR"
+  | "UNAUTHENTICATED"
+  | "SESSION_EXPIRED"
+  | "TOO_MANY_REQUESTS"
+  | "CROSS_SITE_REQUEST"
+  | "LOGIN_UNAVAILABLE";
 
 export type PublicApiError = {
   code: GitHubErrorCode;
