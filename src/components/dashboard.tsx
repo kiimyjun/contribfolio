@@ -201,6 +201,7 @@ export function Dashboard({
             <AchievementPanel
               key={session.user!.id}
               userId={session.user!.id}
+              username={session.user!.login}
               installUrl={session.installUrl!}
             />
           ) : (
