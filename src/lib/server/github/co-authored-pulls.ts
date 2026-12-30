@@ -14,7 +14,13 @@ export type GitHubAccount = { id: number; login: string; email: string | null };
 export type Visibility = "public" | "private";
 
 type Pull = { id: string; owner: string; repo: string; number: number };
-type FoundCommit = { id: string; owner: string; repo: string; sha: string };
+type FoundCommit = {
+  id: string;
+  owner: string;
+  repo: string;
+  sha: string;
+  visibility: Visibility;
+};
 type Found<T> = { items: T[]; complete: boolean };
 type CommitAuthor = { email: string | null; userId: number | null };
 
@@ -119,6 +125,21 @@ async function readNodes<T>(octokit: Octokit, query: string, ids: string[]) {
   }
 }
 
+type RunSearch = <T>(search: () => Promise<T>) => Promise<T>;
+
+/**
+ * Runs the searches of one lookup one after another. GitHub refuses an account
+ * that sends several at once, before its quota is used up.
+ */
+function createSearchQueue(): RunSearch {
+  let last: Promise<unknown> = Promise.resolve();
+  return (search) => {
+    const next = last.then(search);
+    last = next.catch(() => {});
+    return next;
+  };
+}
+
 function assertSearch(data: { total_count: number; items: unknown }) {
   if (!Number.isSafeInteger(data.total_count) || !Array.isArray(data.items))
     throw new GitHubApiError("GITHUB_UNAVAILABLE");
@@ -131,21 +152,23 @@ const skippedBySso = (received: Record<string, unknown>) =>
 /** The user's own merged PRs, newest first. */
 async function listAuthoredPulls(
   octokit: Octokit,
+  runSearch: RunSearch,
   login: string,
   visibility: Visibility,
 ): Promise<Found<Pull>> {
   const items: Pull[] = [];
   let complete = true;
   for (let page = 1; page <= MAX_AUTHORED_PULLS / PAGE_SIZE; page++) {
-    const { data, headers: received } =
-      await octokit.rest.search.issuesAndPullRequests({
+    const { data, headers: received } = await runSearch(() =>
+      octokit.rest.search.issuesAndPullRequests({
         q: `author:${login} is:pr is:merged is:${visibility}`,
         sort: "created",
         order: "desc",
         per_page: PAGE_SIZE,
         page,
         headers,
-      });
+      }),
+    );
     assertSearch(data);
     for (const item of data.items) {
       const [owner, repo] = item.repository_url.split("/").slice(-2);
@@ -164,30 +187,32 @@ async function listAuthoredPulls(
 /**
  * Commits that may pair the user with someone else in another person's PR.
  * GitHub's author filters leave co-authors out, so those are found through the
- * address in the trailer. Search covers default branches only.
+ * address in the trailer. Search covers default branches only. Public and
+ * private commits come from the same searches to keep their number low.
  */
 async function findPairedCommits(
   octokit: Octokit,
+  runSearch: RunSearch,
   user: GitHubAccount,
-  visibility: Visibility,
 ): Promise<Found<FoundCommit>> {
   const addresses = [`${user.login}@users.noreply.github.com`];
   if (user.email && /^[^\s"\\]+@[^\s"\\]+$/.test(user.email))
     addresses.push(user.email);
   const commits = new Map<string, FoundCommit>();
   let complete = true;
-  // One at a time: GitHub limits searches that run side by side.
   for (const terms of [
-    ...addresses.map((address) => `"${address}"`),
+    addresses.map((address) => `"${address}"`).join(" OR "),
     `author:${user.login} "co-authored-by"`,
   ]) {
-    const { data, headers: received } = await octokit.rest.search.commits({
-      q: `${terms} is:${visibility}`,
-      sort: "author-date",
-      order: "desc",
-      per_page: PAGE_SIZE,
-      headers,
-    });
+    const { data, headers: received } = await runSearch(() =>
+      octokit.rest.search.commits({
+        q: terms,
+        sort: "author-date",
+        order: "desc",
+        per_page: PAGE_SIZE,
+        headers,
+      }),
+    );
     assertSearch(data);
     for (const { node_id: id, sha, repository } of data.items)
       commits.set(id, {
@@ -195,6 +220,7 @@ async function findPairedCommits(
         sha,
         owner: repository.owner.login,
         repo: repository.name,
+        visibility: repository.private ? "private" : "public",
       });
     complete =
       complete &&
@@ -202,10 +228,7 @@ async function findPairedCommits(
       !skippedBySso(received) &&
       data.total_count <= PAGE_SIZE;
   }
-  return {
-    items: [...commits.values()].slice(0, MAX_COMMITS),
-    complete: complete && commits.size <= MAX_COMMITS,
-  };
+  return { items: [...commits.values()], complete };
 }
 
 type Reader = {
@@ -405,18 +428,42 @@ const privateReader: Reader = {
  * do co-authors that only a squash merge added. The result can miss PRs but
  * never counts one twice.
  */
-export async function countCoAuthoredPulls(
+export function createCoAuthoredCounter(octokit: Octokit, user: GitHubAccount) {
+  const runSearch = createSearchQueue();
+  let commits: ReturnType<typeof findPairedCommits> | undefined;
+  return (visibility: Visibility) => {
+    const authored = listAuthoredPulls(
+      octokit,
+      runSearch,
+      user.login,
+      visibility,
+    );
+    commits ??= findPairedCommits(octokit, runSearch, user);
+    return countCoAuthoredPulls(octokit, user, visibility, authored, commits);
+  };
+}
+
+async function countCoAuthoredPulls(
   octokit: Octokit,
   user: GitHubAccount,
   visibility: Visibility,
+  authoredPulls: Promise<Found<Pull>>,
+  pairedCommits: Promise<Found<FoundCommit>>,
 ): Promise<SourceCount> {
   const reader = visibility === "public" ? publicReader : privateReader;
   const [authored, joined] = await Promise.all([
-    listAuthoredPulls(octokit, user.login, visibility),
-    findPairedCommits(octokit, user, visibility)
-      .then(async (commits) => {
-        const found = await reader.findPulls(octokit, commits.items);
-        return { ...found, complete: found.complete && commits.complete };
+    authoredPulls,
+    pairedCommits
+      .then(async ({ items, complete }) => {
+        const commits = items.filter((item) => item.visibility === visibility);
+        const found = await reader.findPulls(
+          octokit,
+          commits.slice(0, MAX_COMMITS),
+        );
+        return {
+          ...found,
+          complete: found.complete && complete && commits.length <= MAX_COMMITS,
+        };
       })
       .catch((reason): ReadResult => {
         const error = mapUserError(reason);

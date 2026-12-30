@@ -185,7 +185,10 @@ function Achievement({
           <>
             {" · "}
             <span className="whitespace-nowrap text-destructive">
-              일부만 조회됨
+              {sources.public.status === "unavailable" &&
+              sources.private.status === "unavailable"
+                ? "조회하지 못함"
+                : "일부만 조회됨"}
             </span>
           </>
         )}

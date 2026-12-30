@@ -155,6 +155,47 @@ test("a badge that is not shown is never reported as not earned", async () => {
   }
 });
 
+test("the badge is still shown when nothing could be counted", async () => {
+  const limited = () =>
+    json(
+      { message: "secondary rate limit" },
+      { status: 403, headers: { "retry-after": "60" } },
+    );
+  const routes = {
+    public: limited,
+    private: limited,
+    "commit-search": limited,
+  };
+  for (const [id, count, next] of [
+    ["pair-extraordinaire", 1, "Bronze"],
+    ["pull-shark", 2, "Bronze"],
+  ]) {
+    const { response, result } = await request(id, {
+      badges: { [id]: "default" },
+      routes,
+    });
+    assert.equal(response.status, 200, id);
+    assert.deepEqual(result.badge, { status: "earned", tier: "Base" });
+    assert.equal(result.estimate.count, count);
+    assert.equal(result.estimate.minimum, true);
+    assert.equal(result.estimate.next.tier, next);
+    assert.equal(result.partial, true);
+    // A failed count is still not a zero.
+    for (const side of ["public", "private"])
+      assert.deepEqual(result.sources[side], {
+        status: "unavailable",
+        reason: "rate_limited",
+      });
+    const unknown = await request(id, { routes });
+    assert.equal(unknown.response.status, 429, id);
+  }
+  const ended = await request("pull-shark", {
+    badges: { "pull-shark": "bronze" },
+    routes: { public: () => json({}, { status: 401 }) },
+  });
+  assert.equal(ended.response.status, 401);
+});
+
 test("a profile that cannot be read leaves the API numbers working", async () => {
   const cases = {
     "rate limited": html("", { status: 429 }),
