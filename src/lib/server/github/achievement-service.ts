@@ -2,6 +2,7 @@ import "server-only";
 import type { Octokit } from "octokit";
 import {
   ACHIEVEMENTS,
+  isAchievementId,
   type AchievementId,
 } from "@/lib/achievements/definitions";
 import { achievementProgress } from "@/lib/achievements/progress";
@@ -17,7 +18,12 @@ import {
 } from "@/lib/server/auth/responses";
 import { openSession, type Session } from "@/lib/server/auth/session";
 import { createUserClient } from "@/lib/server/auth/user-client";
-import { GitHubApiError, mapGitHubError } from "@/lib/server/github/errors";
+import {
+  countCoAuthoredPulls,
+  type GitHubAccount,
+  type Visibility,
+} from "@/lib/server/github/co-authored-pulls";
+import { GitHubApiError, mapUserError } from "@/lib/server/github/errors";
 
 const headers = { "X-GitHub-Api-Version": "2026-03-10" };
 
@@ -26,16 +32,9 @@ type PrivateAccess =
   { status: "available"; selectedOnly: boolean } | Unavailable;
 type Counter = (
   octokit: Octokit,
-  login: string,
-  privateAccess: PrivateAccess,
-) => Promise<AchievementResult["sources"]>;
-
-/** 401 means the token expired or the user revoked the app's authorization. */
-function mapUserError(error: unknown) {
-  return (error as { status?: number } | null)?.status === 401
-    ? new GitHubApiError("SESSION_EXPIRED")
-    : mapGitHubError(error);
-}
+  user: GitHubAccount,
+  visibility: Visibility,
+) => Promise<SourceCount>;
 
 function unavailable(error: GitHubApiError): Unavailable {
   if (error.code === "SESSION_EXPIRED") throw error;
@@ -80,11 +79,11 @@ async function loadPrivateAccess(octokit: Octokit): Promise<PrivateAccess> {
 }
 
 /** Uses only the total, so nothing about the matching PRs is kept. */
-async function countMergedPullRequests(
-  octokit: Octokit,
-  login: string,
-  visibility: "public" | "private",
-): Promise<SourceCount> {
+const countMergedPullRequests: Counter = async (
+  octokit,
+  { login },
+  visibility,
+) => {
   const { data, headers: received } =
     await octokit.rest.search.issuesAndPullRequests({
       q: `author:${login} is:pr is:merged is:${visibility}`,
@@ -101,13 +100,18 @@ async function countMergedPullRequests(
     status: data.incomplete_results || skipped ? "incomplete" : "complete",
     count: data.total_count,
   };
-}
+};
 
-const countPullShark: Counter = async (octokit, login, privateAccess) => {
+async function countSources(
+  count: Counter,
+  octokit: Octokit,
+  user: GitHubAccount,
+  privateAccess: PrivateAccess,
+): Promise<AchievementResult["sources"]> {
   const [publicPrs, privatePrs] = await Promise.allSettled([
-    countMergedPullRequests(octokit, login, "public"),
+    count(octokit, user, "public"),
     privateAccess.status === "available"
-      ? countMergedPullRequests(octokit, login, "private")
+      ? count(octokit, user, "private")
       : privateAccess,
   ]);
   const read = (result: PromiseSettledResult<SourceCount>) =>
@@ -121,15 +125,17 @@ const countPullShark: Counter = async (octokit, login, privateAccess) => {
   )
     throw mapUserError(publicPrs.reason);
   return sources;
-};
+}
 
 const counters: Record<AchievementId, Counter> = {
-  "pull-shark": countPullShark,
+  "pull-shark": countMergedPullRequests,
+  "pair-extraordinaire": countCoAuthoredPulls,
 };
 
-export async function loadAchievements(
+async function loadAchievement(
   session: Pick<Session, "userId">,
   octokit: Octokit,
+  id: AchievementId,
 ): Promise<AchievementsData> {
   const [user, privateAccess] = await Promise.all([
     octokit.rest.users.getAuthenticated({ headers }).then(
@@ -142,47 +148,48 @@ export async function loadAchievements(
   ]);
   if (user.id !== session.userId) throw new GitHubApiError("SESSION_EXPIRED");
 
-  const achievements = await Promise.all(
-    (Object.keys(ACHIEVEMENTS) as AchievementId[]).map(
-      async (id): Promise<AchievementResult> => {
-        const sources = await counters[id](octokit, user.login, privateAccess);
-        const both = [sources.public, sources.private];
-        return {
-          id,
-          sources,
-          progress: achievementProgress(
-            ACHIEVEMENTS[id],
-            both.reduce(
-              (sum, source) =>
-                source.status === "unavailable" ? sum : sum + source.count,
-              0,
-            ),
-          ),
-          partial: both.some(
-            (source) =>
-              source.status === "incomplete" ||
-              (source.status === "unavailable" &&
-                (source.reason === "failed" ||
-                  source.reason === "rate_limited")),
-          ),
-        };
-      },
-    ),
+  const sources = await countSources(
+    counters[id],
+    octokit,
+    user,
+    privateAccess,
   );
+  const both = [sources.public, sources.private];
+  const result: AchievementResult = {
+    id,
+    sources,
+    progress: achievementProgress(
+      ACHIEVEMENTS[id],
+      both.reduce(
+        (sum, source) =>
+          source.status === "unavailable" ? sum : sum + source.count,
+        0,
+      ),
+    ),
+    partial: both.some(
+      (source) =>
+        source.status === "incomplete" ||
+        (source.status === "unavailable" &&
+          (source.reason === "failed" || source.reason === "rate_limited")),
+    ),
+  };
   return {
     userId: user.id,
     selectedRepositoriesOnly:
       privateAccess.status === "available" && privateAccess.selectedOnly,
-    achievements,
+    achievements: [result],
     fetchedAt: new Date().toISOString(),
   };
 }
 
-/** Whose numbers to load comes from the session only, never from the request. */
+/**
+ * The request may choose the badge. Whose numbers to load comes from the session
+ * only, never from the request.
+ */
 export async function createAchievementsResponse(
   request: Request,
   config: AuthConfig | null,
-  takeRequest: (userId: number) => number | null,
+  takeRequest: (userId: number, id: AchievementId) => number | null,
   fetcher: typeof fetch = fetch,
 ) {
   const responseHeaders = privateHeaders();
@@ -190,12 +197,16 @@ export async function createAchievementsResponse(
     if (!config) throw new GitHubApiError("UNAUTHENTICATED");
     const session = await openSession(request, responseHeaders, config);
     if (!session.data) throw new GitHubApiError("UNAUTHENTICATED");
-    const wait = takeRequest(session.data.userId);
+    const id =
+      new URL(request.url).searchParams.get("achievement") ?? "pull-shark";
+    if (!isAchievementId(id)) throw new GitHubApiError("INVALID_QUERY");
+    const wait = takeRequest(session.data.userId, id);
     if (wait !== null) throw new GitHubApiError("TOO_MANY_REQUESTS", wait);
     try {
-      const data = await loadAchievements(
+      const data = await loadAchievement(
         session.data,
         createUserClient(session.data.accessToken, fetcher),
+        id,
       );
       return Response.json(data, { headers: responseHeaders });
     } catch (error) {

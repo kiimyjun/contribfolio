@@ -119,6 +119,14 @@ export function mapGitHubError(error: unknown): GitHubApiError {
   return new GitHubApiError("GITHUB_UNAVAILABLE");
 }
 
+/** For calls with a user's own token, where 401 means the login has ended. */
+export function mapUserError(error: unknown) {
+  return (error as { status?: number } | null)?.status === 401 &&
+    !(error instanceof GitHubApiError)
+    ? new GitHubApiError("SESSION_EXPIRED")
+    : mapGitHubError(error);
+}
+
 export function publicError(error: GitHubApiError): PublicApiError {
   return {
     code: error.code,

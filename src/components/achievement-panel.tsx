@@ -1,29 +1,43 @@
 "use client";
 
-import { ArrowUpRight, RotateCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  RotateCw,
+} from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type KeyboardEvent,
+  type TouchEvent,
+} from "react";
 import { LoginForm } from "@/components/account-menu";
 import { Skeleton } from "@/components/dashboard-sidebar";
 import { Button } from "@/components/ui/button";
-import { ACHIEVEMENTS } from "@/lib/achievements/definitions";
+import {
+  ACHIEVEMENT_IDS,
+  ACHIEVEMENTS,
+  adjacentAchievement,
+  type AchievementDefinition,
+  type AchievementId,
+} from "@/lib/achievements/definitions";
 import type { AchievementProgress } from "@/lib/achievements/progress";
 import type {
   AchievementResult,
   AchievementsData,
   SourceCount,
 } from "@/lib/achievements/types";
-import { useApiResource, type ResourceSpec } from "@/lib/client/api-resource";
+import type { AchievementState } from "@/lib/client/achievement-store";
+import { ApiRequestError } from "@/lib/client/api-resource";
+import {
+  achievementStore,
+  useAchievements,
+} from "@/lib/client/use-achievements";
 import { sessionStore } from "@/lib/client/use-session";
 import { cn } from "@/lib/utils";
-
-const RESOURCE: ResourceSpec<AchievementsData> = {
-  timeoutMs: 25_000,
-  fallback: "진행률을 불러오지 못했어요. 잠시 후 다시 시도해주세요.",
-  select: (payload) =>
-    payload && typeof payload === "object" && "achievements" in payload
-      ? (payload as AchievementsData)
-      : undefined,
-};
 
 /**
  * The multiplier GitHub shows for a tier. The first tier has none. GitHub's
@@ -63,14 +77,16 @@ function Achievement({
   result: AchievementResult;
   username: string;
 }) {
-  const { name, unit } = ACHIEVEMENTS[result.id];
+  const { name, unit, lowerBound }: AchievementDefinition =
+    ACHIEVEMENTS[result.id];
   const { count, tier, next, percent } = result.progress;
   const label = TIER_LABEL[tier];
   return (
     <article>
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-semibold">
-          {tier === "Locked" ? (
+          {/* A count that can fall short does not prove the badge is locked. */}
+          {tier === "Locked" && !lowerBound ? (
             <span className="text-muted-foreground">{name}</span>
           ) : (
             <a
@@ -143,8 +159,21 @@ function Achievement({
       <p className="mt-1 text-xs text-muted-foreground tabular-nums">
         Public {sourceText(result.sources.public)} · Private{" "}
         {sourceText(result.sources.private)}
+        {lowerBound && (
+          <>
+            {" · "}
+            <span
+              className={cn(
+                "whitespace-nowrap",
+                result.partial && "text-destructive",
+              )}
+            >
+              {result.partial ? "일부만 조회됨" : "확인된 최소 개수"}
+            </span>
+          </>
+        )}
       </p>
-      {result.partial && (
+      {result.partial && !lowerBound && (
         <p role="status" className="mt-3 text-xs leading-5 text-destructive">
           일부 PR을 조회하지 못했어요. 실제보다 적게 표시될 수 있어요.
         </p>
@@ -192,6 +221,59 @@ function PrivateScope({
   );
 }
 
+function IconButton({ className, ...props }: ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function AchievementSlide({
+  state,
+  username,
+}: {
+  state: AchievementState | undefined;
+  username: string;
+}) {
+  const message =
+    state?.error instanceof ApiRequestError ? state.error.message : null;
+  return (
+    <>
+      {message && (
+        <p
+          role="alert"
+          className={cn(
+            "text-xs leading-5 text-destructive",
+            state?.data && "mb-3",
+          )}
+        >
+          {message}
+        </p>
+      )}
+      {state?.data
+        ? state.data.achievements.map((result) => (
+            <Achievement key={result.id} result={result} username={username} />
+          ))
+        : !message && (
+            <div aria-busy="true" aria-label="진행률 불러오는 중">
+              <Skeleton className="h-9 w-28" />
+              <Skeleton className="mt-4 h-8 w-full" />
+              <Skeleton className="mt-2 h-1.5 w-full" />
+              <Skeleton className="mt-3 h-9 w-2/3" />
+            </div>
+          )}
+    </>
+  );
+}
+
+const SWIPE_DISTANCE = 40;
+
 /** Render only for the signed-in user's own profile. */
 export function AchievementPanel({
   userId,
@@ -202,84 +284,150 @@ export function AchievementPanel({
   username: string;
   installUrl: string;
 }) {
-  const [attempt, setAttempt] = useState(0);
-  const { data, error, loading } = useApiResource(
-    "/api/me/achievements",
-    attempt,
-    RESOURCE,
+  const states = useAchievements();
+  const [active, setActive] = useState<AchievementId>("pull-shark");
+  const [direction, setDirection] = useState<1 | -1 | null>(null);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const all = ACHIEVEMENT_IDS.map((id) => states[id]);
+  const expired = all.some(
+    (state) =>
+      state?.error instanceof ApiRequestError &&
+      (state.error.code === "SESSION_EXPIRED" ||
+        state.error.code === "UNAUTHENTICATED"),
   );
-  const expired =
-    error?.code === "SESSION_EXPIRED" || error?.code === "UNAUTHENTICATED";
   // Another tab may have switched accounts since this page loaded.
-  const switched = data !== null && data.userId !== userId;
+  const switched = all.some(
+    (state) => state?.data && state.data.userId !== userId,
+  );
 
+  useEffect(() => {
+    void achievementStore().load(active);
+  }, [active]);
   useEffect(() => {
     if (expired) sessionStore().expire();
     else if (switched) void sessionStore().reload();
   }, [expired, switched]);
 
-  const shown = switched || expired ? null : data;
+  function move(offset: 1 | -1) {
+    setDirection(offset);
+    setActive(adjacentAchievement(active, offset));
+  }
+  function handleKey(event: KeyboardEvent) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    move(event.key === "ArrowRight" ? 1 : -1);
+  }
+  function startTouch({ touches }: TouchEvent) {
+    touch.current =
+      touches.length === 1
+        ? { x: touches[0].clientX, y: touches[0].clientY }
+        : null;
+  }
+  function endTouch({ changedTouches }: TouchEvent) {
+    if (!touch.current) return;
+    const x = changedTouches[0].clientX - touch.current.x;
+    const y = changedTouches[0].clientY - touch.current.y;
+    touch.current = null;
+    if (Math.abs(x) >= SWIPE_DISTANCE && Math.abs(x) > Math.abs(y) * 1.5)
+      move(x < 0 ? 1 : -1);
+  }
+
+  const hidden = expired || switched;
+  const state = states[active];
+  const loading = !state || state.loading;
+  const position = `${ACHIEVEMENT_IDS.indexOf(active) + 1}/${ACHIEVEMENT_IDS.length}`;
+  // The app's access is the same for every badge, so any answer describes it.
+  const shared = hidden
+    ? null
+    : (state?.data ?? all.find((item) => item?.data)?.data);
   return (
     <Panel>
       <div className="mb-4 flex items-center justify-between gap-2">
         <h2 className={title}>Achievement Progress</h2>
-        <button
-          type="button"
-          aria-label="진행률 다시 조회"
-          disabled={loading}
-          onClick={() => setAttempt((value) => value + 1)}
-          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none"
-        >
-          <RotateCw
-            aria-hidden="true"
-            className={cn("size-3.5", loading && "animate-spin")}
-          />
-        </button>
-      </div>
-      {error && !expired && (
-        <p
-          role="alert"
-          className={cn("text-xs leading-5 text-destructive", shown && "mb-3")}
-        >
-          {error.message}
-        </p>
-      )}
-      {shown ? (
-        <>
-          <div className="space-y-6">
-            {shown.achievements.map((result) => (
-              <Achievement
-                key={result.id}
-                result={result}
-                username={username}
-              />
-            ))}
+        <div className="-mr-1.5 flex items-center">
+          <div
+            role="group"
+            aria-label="배지 전환"
+            onKeyDown={handleKey}
+            className="flex items-center"
+          >
+            <IconButton aria-label="이전 배지" onClick={() => move(-1)}>
+              <ChevronLeft aria-hidden="true" className="size-3.5" />
+            </IconButton>
+            <span
+              aria-hidden="true"
+              className="px-0.5 text-xs text-muted-foreground tabular-nums"
+            >
+              {position}
+            </span>
+            <span aria-live="polite" className="sr-only">
+              {ACHIEVEMENTS[active].name}, {position}
+            </span>
+            <IconButton aria-label="다음 배지" onClick={() => move(1)}>
+              <ChevronRight aria-hidden="true" className="size-3.5" />
+            </IconButton>
           </div>
-          <PrivateScope data={shown} installUrl={installUrl} />
+          <IconButton
+            aria-label="진행률 다시 조회"
+            disabled={loading}
+            onClick={() => void achievementStore().refresh(active)}
+          >
+            <RotateCw
+              aria-hidden="true"
+              className={cn("size-3.5", loading && "animate-spin")}
+            />
+          </IconButton>
+        </div>
+      </div>
+      {/* Every badge shares one grid cell, so switching never changes the height. */}
+      <div
+        className="grid touch-pan-y"
+        onTouchStart={startTouch}
+        onTouchEnd={endTouch}
+        onTouchCancel={() => (touch.current = null)}
+      >
+        {ACHIEVEMENT_IDS.map((id) => (
+          <div
+            key={id}
+            inert={id !== active}
+            className={cn(
+              "col-start-1 row-start-1 min-w-0",
+              id !== active
+                ? "invisible"
+                : direction &&
+                    "animate-[badge-in_180ms_ease-out] motion-reduce:animate-none",
+              direction === -1 && "[--badge-from:-0.75rem]",
+            )}
+          >
+            <AchievementSlide
+              state={hidden ? undefined : states[id]}
+              username={username}
+            />
+          </div>
+        ))}
+      </div>
+      {shared && (
+        <>
+          <PrivateScope data={shared} installUrl={installUrl} />
           <p className="mt-3 border-t pt-3 text-xs leading-5 text-muted-foreground">
-            삭제된 저장소의 기여 내역은 집계되지 않아 실제 진행률과 차이가 있을
-            수 있습니다.
+            삭제되었거나 접근 권한이 없는 저장소의 기여 내역은 집계되지 않아
+            실제 GitHub 배지 진행률과 차이가 있을 수 있습니다.
             <br />
             마지막 조회{" "}
-            <time dateTime={shown.fetchedAt} className="tabular-nums">
-              {new Date(shown.fetchedAt).toLocaleString("ko-KR", {
-                month: "long",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </time>
+            {state?.data ? (
+              <time dateTime={state.data.fetchedAt} className="tabular-nums">
+                {new Date(state.data.fetchedAt).toLocaleString("ko-KR", {
+                  month: "long",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </time>
+            ) : (
+              "—"
+            )}
           </p>
         </>
-      ) : (
-        !error && (
-          <div aria-busy="true" aria-label="진행률 불러오는 중">
-            <Skeleton className="h-9 w-28" />
-            <Skeleton className="mt-4 h-8 w-full" />
-            <Skeleton className="mt-2 h-1.5 w-full" />
-            <Skeleton className="mt-3 h-9 w-2/3" />
-          </div>
-        )
       )}
     </Panel>
   );

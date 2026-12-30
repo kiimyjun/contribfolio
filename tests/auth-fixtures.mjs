@@ -109,8 +109,14 @@ export function createGitHub({
               ? q.includes("is:private")
                 ? "private"
                 : "public"
-              : url.pathname.slice(1);
-    calls.push({
+              : url.pathname === "/search/commits"
+                ? "commit-search"
+                : /^\/repos\/.+\/pulls\/\d+\/commits$/.test(url.pathname)
+                  ? "pull-commits"
+                  : /^\/repos\/.+\/commits\/\w+\/pulls$/.test(url.pathname)
+                    ? "commit-pulls"
+                    : url.pathname.slice(1);
+    const call = {
       name,
       url,
       q,
@@ -118,8 +124,9 @@ export function createGitHub({
       cache: init.cache,
       authorization: new Headers(init.headers).get("authorization"),
       body: init.body ? String(init.body) : null,
-    });
-    const response = await handlers[name]();
+    };
+    calls.push(call);
+    const response = await handlers[name](call);
     Object.defineProperty(response, "url", { value: url.href });
     return response;
   }
