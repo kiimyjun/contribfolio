@@ -182,33 +182,51 @@ GitHub 이미지 프록시는 너무 긴 주소를 `414`로 거부합니다. 이
 
 로그인한 계정의 GitHub 사용자 ID와 검색한 프로필의 ID가 같을 때만 대시보드에 진행률을 표시합니다. 다른 사람을 검색하면 요청도 보내지 않습니다. README 카드, SVG, 공개 API에는 이 값이 포함되지 않습니다.
 
-| Pull Shark 등급 | 병합된 PR |
-| --------------- | --------- |
-| Locked          | 0~1       |
-| Base            | 2         |
-| Bronze          | 16        |
-| Silver          | 128       |
-| Gold            | 1024      |
+| 등급   | Pull Shark (병합된 PR) | Pair Extraordinaire (공동 작성한 병합 PR) |
+| ------ | ---------------------- | ----------------------------------------- |
+| Locked | 0~1                    | 0                                         |
+| Base   | 2                      | 1                                         |
+| Bronze | 16                     | 10                                        |
+| Silver | 128                    | 24                                        |
+| Gold   | 1024                   | 48                                        |
 
 진행률은 `누적 개수 / 다음 등급 기준 × 100`입니다. 실제 GitHub 배지와 다를 수 있는 추정치입니다.
 
-GitHub 검색 결과의 전체 개수만 사용하며, 저장소 이름과 PR 제목·본문은 저장하거나 응답에 넣지 않습니다. 본인 소유 저장소를 포함합니다. 다음 비공개 PR은 집계할 수 없습니다.
+저장소 이름, PR 제목·본문, 커밋 메시지는 저장하거나 응답에 넣지 않습니다. Pull Shark는 GitHub 검색 결과의 전체 개수만 사용합니다. 본인 소유 저장소를 포함합니다. 다음 비공개 PR은 집계할 수 없습니다.
 
 - GitHub App을 설치하지 않은 계정이나 조직의 저장소
 - 설치할 때 선택하지 않은 저장소
 - SAML SSO 인증이 필요한 조직 중 아직 인증하지 않은 곳
 
+### Pair Extraordinaire 집계 방법
+
+GitHub에는 공동 작성 PR의 개수를 알려주는 API가 없습니다. 후보 PR을 찾은 뒤 PR에 들어 있는 커밋을 직접 확인합니다.
+
+1. 본인이 연 병합 PR과, 본인이 공동 작성자로 적힌 커밋이 포함된 다른 사람의 병합 PR을 찾습니다.
+2. 커밋 하나에 본인과 다른 사람이 함께 작성자로 있는 PR만 셉니다. 여러 사람이 커밋을 따로 작성한 PR은 세지 않습니다.
+3. PR의 고유 ID로 중복을 제거합니다.
+
+공개 저장소는 GraphQL `Commit.authors`로, 비공개 저장소는 `Pull requests: Read-only` 권한으로 읽을 수 있는 REST API로 확인합니다. 추가 권한은 필요하지 않습니다.
+
+결과는 확인된 최소 개수입니다. 다음은 집계되지 않습니다.
+
+- 공개와 비공개 각각 최근 200개를 넘는 본인 PR, 다른 사람의 PR을 찾는 데 쓰는 커밋 50개를 넘는 부분, PR 하나에서 커밋 100개를 넘는 부분
+- 다른 사람의 PR 중 기본 브랜치에 공동 작성 커밋이 남지 않은 것, 또는 공개 프로필 이메일이나 GitHub `noreply` 주소가 아닌 주소로 적힌 것
+- 스쿼시 병합할 때만 추가된 공동 작성자
+- 봇과 AI 도구(Claude, Copilot, Cursor, Codex)만 공동 작성자인 커밋
+
 새 배지는 `src/lib/achievements/definitions.ts`에 등급을, `src/lib/server/github/achievement-service.ts`의 `counters`에 집계 방법을 추가합니다.
 
 ### 개인 진행률 API
 
-`GET /api/me/achievements`는 세션의 계정만 조회하며 사용자명이나 ID를 받지 않습니다. 모든 응답은 `Cache-Control: private, no-store`입니다.
+`GET /api/me/achievements`는 세션의 계정만 조회하며 사용자명이나 ID를 받지 않습니다. `achievement`에 `pull-shark`(기본값) 또는 `pair-extraordinaire`를 넣어 배지 하나를 고릅니다. 모든 응답은 `Cache-Control: private, no-store`입니다.
 
 | 상태 코드    | 의미                                                                                            |
 | ------------ | ----------------------------------------------------------------------------------------------- |
 | `200`        | 조회 성공. 일부만 조회했으면 `partial`이 `true`이고, 읽지 못한 쪽은 `unavailable`과 이유를 반환 |
+| `400`        | 지원하지 않는 배지                                                                              |
 | `401`        | 로그인하지 않음, 토큰 만료 또는 권한 철회                                                       |
-| `429`        | 계정당 분당 6회 또는 GitHub 한도 초과. `Retry-After` 포함                                       |
+| `429`        | 계정당 분당 Pull Shark 6회, Pair Extraordinaire 2회 또는 GitHub 한도 초과. `Retry-After` 포함   |
 | `502`, `503` | GitHub 조회 실패                                                                                |
 
 ### 로그인과 세션
