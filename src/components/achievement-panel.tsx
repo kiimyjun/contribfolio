@@ -21,10 +21,9 @@ import {
   ACHIEVEMENT_IDS,
   ACHIEVEMENTS,
   adjacentAchievement,
-  type AchievementDefinition,
   type AchievementId,
+  type AchievementTier,
 } from "@/lib/achievements/definitions";
-import type { AchievementProgress } from "@/lib/achievements/progress";
 import type {
   AchievementResult,
   AchievementsData,
@@ -44,7 +43,7 @@ import { cn } from "@/lib/utils";
  * badge artwork may not be reused without permission, so it is only linked to.
  */
 const TIER_LABEL: Partial<
-  Record<AchievementProgress["tier"], { text: string; className: string }>
+  Record<AchievementTier, { text: string; className: string }>
 > = {
   Bronze: { text: "x2", className: "border-tier-bronze" },
   Silver: { text: "x3", className: "border-tier-silver" },
@@ -55,6 +54,21 @@ const format = (value: number) => value.toLocaleString("en-US");
 
 function sourceText(source: SourceCount) {
   return source.status === "unavailable" ? "—" : format(source.count);
+}
+
+function percentText({ estimate: { minimum, percent } }: AchievementResult) {
+  return `${minimum && percent < 100 ? "최소 " : ""}${percent}%`;
+}
+
+/** Says where the tier comes from, and why it can differ from the count. */
+function badgeNote({ badge, estimate }: AchievementResult) {
+  if (badge.status === "unavailable") return "GitHub 배지를 확인하지 못했어요.";
+  if (badge.status === "not_shown")
+    return "공개 프로필에 이 배지가 보이지 않아요.";
+  if (estimate.raised) return "GitHub 배지 등급을 기준으로 보정했어요.";
+  if (estimate.next?.remaining === 0)
+    return `GitHub 배지는 아직 ${badge.tier}예요.`;
+  return "GitHub 프로필에서 확인한 등급이에요.";
 }
 
 function Panel({ children }: { children: React.ReactNode }) {
@@ -77,17 +91,19 @@ function Achievement({
   result: AchievementResult;
   username: string;
 }) {
-  const { name, unit, lowerBound }: AchievementDefinition =
-    ACHIEVEMENTS[result.id];
-  const { count, tier, next, percent } = result.progress;
-  const label = TIER_LABEL[tier];
+  const { name, unit } = ACHIEVEMENTS[result.id];
+  const { badge, progress, sources } = result;
+  const { count, minimum, next, percent } = result.estimate;
+  const earned = badge.status === "earned" ? badge.tier : null;
+  // Without a badge to go by, a count of zero does not prove a locked badge.
+  const guess = progress.tier === "Locked" ? null : progress.tier;
+  const label = earned && TIER_LABEL[earned];
   return (
     <article>
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-semibold">
-          {/* A count that can fall short does not prove the badge is locked. */}
-          {tier === "Locked" && !lowerBound ? (
-            <span className="text-muted-foreground">{name}</span>
+          {badge.status === "not_shown" ? (
+            name
           ) : (
             <a
               href={`https://github.com/${username}?achievement=${result.id}&tab=achievements`}
@@ -116,10 +132,11 @@ function Achievement({
         )}
       </div>
       <p className="mt-0.5 text-xs text-muted-foreground">
+        {earned ? "GitHub 등급" : "예상 등급"}{" "}
         <span
-          className={cn(tier !== "Locked" && "font-medium text-foreground")}
+          className={cn((earned ?? guess) && "font-medium text-foreground")}
         >
-          {tier}
+          {earned ?? guess ?? "미확인"}
         </span>
         {next && (
           <>
@@ -131,12 +148,13 @@ function Achievement({
       </p>
       <div className="mt-4 flex items-baseline justify-between gap-3 tabular-nums">
         <p className="text-xs text-muted-foreground">
+          {minimum && "최소 "}
           <span className="text-2xl font-semibold text-foreground">
             {format(count)}
           </span>
-          {next && ` / ${format(next.threshold)}`}
+          개{next && ` / ${format(next.threshold)}`}
         </p>
-        <p className="text-sm font-medium">{percent}%</p>
+        <p className="text-sm font-medium">{percentText(result)}</p>
       </div>
       <div
         role="progressbar"
@@ -144,6 +162,7 @@ function Achievement({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
+        aria-valuetext={percentText(result)}
         className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary"
       >
         <div
@@ -152,32 +171,25 @@ function Achievement({
         />
       </div>
       <p className="mt-2.5 text-xs font-medium">
-        {next
-          ? `${format(next.remaining)} ${next.remaining === 1 ? unit.one : unit.other} until ${next.tier}`
-          : "MAX LEVEL"}
+        {!next
+          ? "MAX LEVEL"
+          : next.remaining
+            ? `${next.tier}까지 ${unit} ${minimum ? "최대 " : ""}${format(next.remaining)}개 남음`
+            : `${next.tier} 기준 ${format(next.threshold)}개 충족`}
       </p>
+      <p className="mt-1 text-xs text-muted-foreground">{badgeNote(result)}</p>
       <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-        Public {sourceText(result.sources.public)} · Private{" "}
-        {sourceText(result.sources.private)}
-        {lowerBound && (
+        API 집계 Public {sourceText(sources.public)} · Private{" "}
+        {sourceText(sources.private)}
+        {result.partial && (
           <>
             {" · "}
-            <span
-              className={cn(
-                "whitespace-nowrap",
-                result.partial && "text-destructive",
-              )}
-            >
-              {result.partial ? "일부만 조회됨" : "확인된 최소 개수"}
+            <span className="whitespace-nowrap text-destructive">
+              일부만 조회됨
             </span>
           </>
         )}
       </p>
-      {result.partial && !lowerBound && (
-        <p role="status" className="mt-3 text-xs leading-5 text-destructive">
-          일부 PR을 조회하지 못했어요. 실제보다 적게 표시될 수 있어요.
-        </p>
-      )}
     </article>
   );
 }
@@ -265,7 +277,7 @@ function AchievementSlide({
               <Skeleton className="h-9 w-28" />
               <Skeleton className="mt-4 h-8 w-full" />
               <Skeleton className="mt-2 h-1.5 w-full" />
-              <Skeleton className="mt-3 h-9 w-2/3" />
+              <Skeleton className="mt-3 h-14 w-2/3" />
             </div>
           )}
     </>

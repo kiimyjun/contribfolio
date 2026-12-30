@@ -60,6 +60,15 @@ const installation = {
   permissions: { metadata: "read", pull_requests: "read" },
 };
 
+/** A public profile page, reduced to the parts of GitHub's markup we read. */
+export function profilePage(badges, { userId = 42 } = {}) {
+  const cards = Object.entries(badges).map(
+    ([id, variant]) =>
+      `<a href="/KiimyJun?achievement=${id}&amp;tab=achievements"><img src="https://github.githubassets.com/assets/${id}-${variant}-579438a20e01.png" alt="Achievement: ${id}" class="achievement-badge-sidebar"></a>`,
+  );
+  return `<!DOCTYPE html><html><head><meta name="octolytics-dimension-user_id" content="${userId}"></head><body><img src="https://avatars.githubusercontent.com/u/${userId}" alt="avatar-sentinel">${cards.join("")}${cards.join("")}</body></html>`;
+}
+
 /**
  * Stands in for github.com and api.github.com, and records every request. Any
  * route can be replaced to test how a failure is handled.
@@ -93,6 +102,7 @@ export function createGitHub({
     public: search("public"),
     private: search("private"),
     revoke: () => new Response(null, { status: 204 }),
+    profile: () => new Response("Not Found", { status: 404 }),
     ...routes,
   };
   async function fetcher(input, init) {
@@ -103,25 +113,28 @@ export function createGitHub({
         ? "token"
         : url.pathname.startsWith("/applications/")
           ? "revoke"
-          : url.pathname === "/user/installations"
-            ? "installations"
-            : url.pathname === "/search/issues"
-              ? q.includes("is:private")
-                ? "private"
-                : "public"
-              : url.pathname === "/search/commits"
-                ? "commit-search"
-                : /^\/repos\/.+\/pulls\/\d+\/commits$/.test(url.pathname)
-                  ? "pull-commits"
-                  : /^\/repos\/.+\/commits\/\w+\/pulls$/.test(url.pathname)
-                    ? "commit-pulls"
-                    : url.pathname.slice(1);
+          : url.host === "github.com"
+            ? "profile"
+            : url.pathname === "/user/installations"
+              ? "installations"
+              : url.pathname === "/search/issues"
+                ? q.includes("is:private")
+                  ? "private"
+                  : "public"
+                : url.pathname === "/search/commits"
+                  ? "commit-search"
+                  : /^\/repos\/.+\/pulls\/\d+\/commits$/.test(url.pathname)
+                    ? "pull-commits"
+                    : /^\/repos\/.+\/commits\/\w+\/pulls$/.test(url.pathname)
+                      ? "commit-pulls"
+                      : url.pathname.slice(1);
     const call = {
       name,
       url,
       q,
-      method: init.method,
+      method: init.method ?? "GET",
       cache: init.cache,
+      headers: new Headers(init.headers),
       authorization: new Headers(init.headers).get("authorization"),
       body: init.body ? String(init.body) : null,
     };
