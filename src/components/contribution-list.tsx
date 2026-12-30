@@ -8,6 +8,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
+import { AccordionTrigger, useAccordion } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { StatusIcon } from "@/components/contribution-status";
 import { formatCount } from "@/components/dashboard-sidebar";
@@ -115,6 +116,7 @@ export function ContributionList({
   onQueryChange: (next: Partial<ContributionQuery>) => void;
   onRetry: () => void;
 }) {
+  const months = useAccordion();
   const project = query.repository
     ? data?.projects.find(
         (item) => item.repository.toLowerCase() === query.repository,
@@ -263,16 +265,26 @@ export function ContributionList({
           )}
         >
           {groupByMonth(data.items).map(({ month, items }, index) => (
-            <section key={month} aria-label={month}>
-              <h3
-                className={cn(
-                  "border-b bg-secondary/40 px-4 py-2 text-xs font-medium text-muted-foreground",
-                  index > 0 && "border-t",
-                )}
-              >
-                {month}
+            <section
+              key={month}
+              aria-label={month}
+              className={cn(index > 0 && "border-t")}
+            >
+              <h3 className="bg-secondary/40 text-xs font-medium text-muted-foreground">
+                <AccordionTrigger
+                  open={months.isOpen(month)}
+                  controls={`month-${index}`}
+                  onClick={() => months.toggle(month)}
+                  className="px-4 py-2"
+                >
+                  {month}
+                </AccordionTrigger>
               </h3>
-              <ul className="divide-y">
+              <ul
+                id={`month-${index}`}
+                hidden={!months.isOpen(month)}
+                className="divide-y border-t"
+              >
                 {items.map((item) => (
                   <li key={item.id}>
                     <a

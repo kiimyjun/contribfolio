@@ -1,14 +1,11 @@
 "use client";
 
-import { RotateCw } from "lucide-react";
+import { ArrowUpRight, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { LoginForm } from "@/components/account-menu";
 import { Skeleton } from "@/components/dashboard-sidebar";
 import { Button } from "@/components/ui/button";
-import {
-  ACHIEVEMENTS,
-  type AchievementId,
-} from "@/lib/achievements/definitions";
+import { ACHIEVEMENTS } from "@/lib/achievements/definitions";
 import type { AchievementProgress } from "@/lib/achievements/progress";
 import type {
   AchievementResult,
@@ -28,20 +25,16 @@ const RESOURCE: ResourceSpec<AchievementsData> = {
       : undefined,
 };
 
-const TIER_COLOR: Record<AchievementProgress["tier"], string> = {
-  Locked: "text-muted-foreground",
-  Base: "text-merged",
-  Bronze: "text-tier-bronze",
-  Silver: "text-tier-silver",
-  Gold: "text-tier-gold",
-};
-
-const ICONS: Record<AchievementId, string[]> = {
-  // A fin above the water.
-  "pull-shark": [
-    "M10.5 25.5C12.4 16.6 18.3 11 28 10c-3.3 4.4-3.9 9.7-1.2 15.5Z",
-    "M8 28.4c2 0 2 1.6 4 1.6s2-1.6 4-1.6 2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6 2-1.6 4-1.6v2.2c-2 0-2 1.6-4 1.6s-2-1.6-4-1.6-2 1.6-4 1.6-2-1.6-4-1.6-2 1.6-4 1.6-2-1.6-4-1.6Z",
-  ],
+/**
+ * The multiplier GitHub shows for a tier. The first tier has none. GitHub's
+ * badge artwork may not be reused without permission, so it is only linked to.
+ */
+const TIER_LABEL: Partial<
+  Record<AchievementProgress["tier"], { text: string; className: string }>
+> = {
+  Bronze: { text: "x2", className: "border-tier-bronze" },
+  Silver: { text: "x3", className: "border-tier-silver" },
+  Gold: { text: "x4", className: "border-tier-gold" },
 };
 
 const format = (value: number) => value.toLocaleString("en-US");
@@ -63,44 +56,63 @@ function Panel({ children }: { children: React.ReactNode }) {
 
 const title = "text-sm font-medium text-muted-foreground";
 
-function Achievement({ result }: { result: AchievementResult }) {
+function Achievement({
+  result,
+  username,
+}: {
+  result: AchievementResult;
+  username: string;
+}) {
   const { name, unit } = ACHIEVEMENTS[result.id];
   const { count, tier, next, percent } = result.progress;
+  const label = TIER_LABEL[tier];
   return (
     <article>
-      <div className="flex items-center gap-3">
-        <svg
-          viewBox="0 0 40 40"
-          aria-hidden="true"
-          fill="currentColor"
-          className={cn("size-10 shrink-0", TIER_COLOR[tier])}
-        >
-          <circle
-            cx="20"
-            cy="20"
-            r="18.75"
-            fill="var(--secondary)"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          />
-          {ICONS[result.id].map((path) => (
-            <path key={path} d={path} />
-          ))}
-        </svg>
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold">{name}</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">{tier}</span>
-            {next && (
-              <>
-                {" "}
-                <span aria-hidden="true">→</span>
-                <span className="sr-only">다음 등급</span> {next.tier}
-              </>
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-semibold">
+          {tier === "Locked" ? (
+            <span className="text-muted-foreground">{name}</span>
+          ) : (
+            <a
+              href={`https://github.com/${username}?achievement=${result.id}&tab=achievements`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${name}, GitHub 공식 배지 새 탭에서 열기`}
+              className="inline-flex items-center gap-1 rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {name}
+              <ArrowUpRight
+                aria-hidden="true"
+                className="size-3.5 text-muted-foreground"
+              />
+            </a>
+          )}
+        </h3>
+        {label && (
+          <span
+            className={cn(
+              "rounded-full border px-2 text-xs leading-5 font-semibold",
+              label.className,
             )}
-          </p>
-        </div>
+          >
+            {label.text}
+          </span>
+        )}
       </div>
+      <p className="mt-0.5 text-xs text-muted-foreground">
+        <span
+          className={cn(tier !== "Locked" && "font-medium text-foreground")}
+        >
+          {tier}
+        </span>
+        {next && (
+          <>
+            {" "}
+            <span aria-hidden="true">→</span>
+            <span className="sr-only">다음 등급</span> {next.tier}
+          </>
+        )}
+      </p>
       <div className="mt-4 flex items-baseline justify-between gap-3 tabular-nums">
         <p className="text-xs text-muted-foreground">
           <span className="text-2xl font-semibold text-foreground">
@@ -183,9 +195,11 @@ function PrivateScope({
 /** Render only for the signed-in user's own profile. */
 export function AchievementPanel({
   userId,
+  username,
   installUrl,
 }: {
   userId: number;
+  username: string;
   installUrl: string;
 }) {
   const [attempt, setAttempt] = useState(0);
@@ -208,12 +222,7 @@ export function AchievementPanel({
   return (
     <Panel>
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 className={title}>
-          Achievement Progress
-          <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 text-xs">
-            Estimated
-          </span>
-        </h2>
+        <h2 className={title}>Achievement Progress</h2>
         <button
           type="button"
           aria-label="진행률 다시 조회"
@@ -239,12 +248,17 @@ export function AchievementPanel({
         <>
           <div className="space-y-6">
             {shown.achievements.map((result) => (
-              <Achievement key={result.id} result={result} />
+              <Achievement
+                key={result.id}
+                result={result}
+                username={username}
+              />
             ))}
           </div>
           <PrivateScope data={shown} installUrl={installUrl} />
           <p className="mt-3 border-t pt-3 text-xs leading-5 text-muted-foreground">
-            추정치라서 GitHub의 실제 배지와 다를 수 있어요.
+            삭제된 저장소의 기여 내역은 집계되지 않아 실제 진행률과 차이가 있을
+            수 있습니다.
             <br />
             마지막 조회{" "}
             <time dateTime={shown.fetchedAt} className="tabular-nums">
@@ -260,10 +274,7 @@ export function AchievementPanel({
       ) : (
         !error && (
           <div aria-busy="true" aria-label="진행률 불러오는 중">
-            <div className="flex items-center gap-3">
-              <Skeleton className="size-10 rounded-full" />
-              <Skeleton className="h-9 w-28" />
-            </div>
+            <Skeleton className="h-9 w-28" />
             <Skeleton className="mt-4 h-8 w-full" />
             <Skeleton className="mt-2 h-1.5 w-full" />
             <Skeleton className="mt-3 h-9 w-2/3" />

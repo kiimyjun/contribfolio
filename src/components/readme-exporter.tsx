@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { AccordionTrigger, useAccordion } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import {
   ContributionStatus,
@@ -197,6 +198,8 @@ function PortfolioEditor({
   const [extraIssues, setExtraIssues] = useState<ContributionItem[]>([]);
   const [heading, setHeading] = useState(PORTFOLIO_DEFAULT_HEADING);
   const [search, setSearch] = useState("");
+  const candidateGroups = useAccordion();
+  const editGroups = useAccordion();
   const [mergedOnly, setMergedOnly] = useState(() =>
     data.prs.items.some((item) => item.merged === true),
   );
@@ -412,7 +415,11 @@ function PortfolioEditor({
                   id={`${prefix}-search`}
                   type="search"
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    // A match must not stay hidden in a folded repository.
+                    candidateGroups.openAll();
+                  }}
                   placeholder="저장소 이름·PR 제목으로 검색"
                   className={cn(inputStyle, "pl-9")}
                 />
@@ -449,25 +456,44 @@ function PortfolioEditor({
                   현재 조건의 PR이 없어요. 검색어나 병합 필터를 바꿔보세요.
                 </p>
               )}
-              {repositories.map((repository) => (
-                <div
-                  key={repository}
-                  role="group"
-                  aria-labelledby={`${prefix}-${repository}`}
-                >
-                  <p
-                    id={`${prefix}-${repository}`}
-                    className="sticky top-0 z-10 flex items-center gap-2 border-b bg-card/95 px-4 py-2 text-xs font-semibold text-muted-foreground backdrop-blur"
+              {repositories.map((repository) => {
+                const items = candidates.filter(
+                  (item) => item.repository.toLowerCase() === repository,
+                );
+                const selectedCount = items.filter((item) =>
+                  selections.some((selected) => selected.id === item.id),
+                ).length;
+                const open = candidateGroups.isOpen(repository);
+                return (
+                  <div
+                    key={repository}
+                    role="group"
+                    aria-labelledby={`${prefix}-${repository}`}
                   >
-                    <Octicon name="repo" className="size-3.5" />
-                    {repositoryName(repository)}
-                  </p>
-                  <ul className="divide-y border-b last:border-b-0">
-                    {candidates
-                      .filter(
-                        (item) => item.repository.toLowerCase() === repository,
-                      )
-                      .map((item) => {
+                    <AccordionTrigger
+                      open={open}
+                      controls={`${prefix}-${repository}-prs`}
+                      onClick={() => candidateGroups.toggle(repository)}
+                      className="sticky top-0 z-10 border-b bg-card/95 px-4 py-2 text-xs font-semibold text-muted-foreground backdrop-blur"
+                    >
+                      <Octicon name="repo" className="size-3.5" />
+                      <span
+                        id={`${prefix}-${repository}`}
+                        className="min-w-0 truncate"
+                      >
+                        {repositoryName(repository)}
+                      </span>
+                      <span className="shrink-0 font-normal tabular-nums">
+                        PR {items.length}
+                        {selectedCount > 0 && ` · ${selectedCount}개 선택`}
+                      </span>
+                    </AccordionTrigger>
+                    <ul
+                      id={`${prefix}-${repository}-prs`}
+                      hidden={!open}
+                      className="divide-y border-b last:border-b-0"
+                    >
+                      {items.map((item) => {
                         const checked = selections.some(
                           (selected) => selected.id === item.id,
                         );
@@ -501,9 +527,10 @@ function PortfolioEditor({
                           </li>
                         );
                       })}
-                  </ul>
-                </div>
-              ))}
+                    </ul>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -539,7 +566,7 @@ function PortfolioEditor({
               aria-label={`${group.name} 기여 편집`}
               className="overflow-hidden rounded-xl border bg-card"
             >
-              <header className="flex items-center gap-3 border-b px-4 py-3">
+              <header className="flex items-center gap-3 px-4 py-3">
                 <span className="flex size-8 items-center justify-center rounded-lg border bg-secondary">
                   <Octicon
                     name="repo"
@@ -577,117 +604,137 @@ function PortfolioEditor({
                   >
                     <ArrowDown aria-hidden="true" className="size-4" />
                   </Button>
+                  <AccordionTrigger
+                    open={editGroups.isOpen(group.repository)}
+                    controls={`${prefix}-${group.repository}-edit`}
+                    aria-label={`${group.name} 내용`}
+                    onClick={() => editGroups.toggle(group.repository)}
+                    className="size-8 justify-center rounded-md text-muted-foreground hover:bg-secondary [&>svg]:ml-0"
+                  />
                 </div>
               </header>
-              <ul className="divide-y">
-                {[group.prs, group.issues].flatMap((items) =>
-                  items.map((entry, entryIndex) => {
-                    const selection = selections.find(
-                      (item) => item.id === entry.id,
-                    )!;
-                    const label = `${entry.kind === "pr" ? "PR" : "Issue"} #${entry.number}`;
-                    return (
-                      <li key={entry.id} className="flex gap-3 px-4 py-3">
-                        <StatusIcon item={entry} className="mt-1.5" />
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                            <a
-                              href={entry.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-0.5 underline-offset-4 hover:text-foreground hover:underline"
-                            >
-                              {entry.kind === "issue" && "관련 "}
-                              {label}
-                              <ArrowUpRight
-                                aria-hidden="true"
-                                className="size-3"
-                              />
-                            </a>
-                            <ContributionStatus item={entry} />
+              <div
+                id={`${prefix}-${group.repository}-edit`}
+                hidden={!editGroups.isOpen(group.repository)}
+                className="border-t"
+              >
+                <ul className="divide-y">
+                  {[group.prs, group.issues].flatMap((items) =>
+                    items.map((entry, entryIndex) => {
+                      const selection = selections.find(
+                        (item) => item.id === entry.id,
+                      )!;
+                      const label = `${entry.kind === "pr" ? "PR" : "Issue"} #${entry.number}`;
+                      return (
+                        <li key={entry.id} className="flex gap-3 px-4 py-3">
+                          <StatusIcon item={entry} className="mt-1.5" />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                              <a
+                                href={entry.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-0.5 underline-offset-4 hover:text-foreground hover:underline"
+                              >
+                                {entry.kind === "issue" && "관련 "}
+                                {label}
+                                <ArrowUpRight
+                                  aria-hidden="true"
+                                  className="size-3"
+                                />
+                              </a>
+                              <ContributionStatus item={entry} />
+                            </div>
+                            <input
+                              aria-label={`${label} 표시 제목`}
+                              value={selection.title}
+                              maxLength={PORTFOLIO_TITLE_LIMIT}
+                              onChange={(event) =>
+                                edit(entry.id, "title", event.target.value)
+                              }
+                              className={cn(inlineInput, "text-sm font-medium")}
+                            />
+                            <input
+                              aria-label={`${label} 기여 설명 (선택)`}
+                              value={selection.description}
+                              maxLength={PORTFOLIO_DESCRIPTION_LIMIT}
+                              onChange={(event) =>
+                                edit(
+                                  entry.id,
+                                  "description",
+                                  event.target.value,
+                                )
+                              }
+                              placeholder="+ 한 줄 설명 추가 (선택)"
+                              className={cn(
+                                inlineInput,
+                                "text-sm text-muted-foreground",
+                              )}
+                            />
                           </div>
-                          <input
-                            aria-label={`${label} 표시 제목`}
-                            value={selection.title}
-                            maxLength={PORTFOLIO_TITLE_LIMIT}
-                            onChange={(event) =>
-                              edit(entry.id, "title", event.target.value)
-                            }
-                            className={cn(inlineInput, "text-sm font-medium")}
-                          />
-                          <input
-                            aria-label={`${label} 기여 설명 (선택)`}
-                            value={selection.description}
-                            maxLength={PORTFOLIO_DESCRIPTION_LIMIT}
-                            onChange={(event) =>
-                              edit(entry.id, "description", event.target.value)
-                            }
-                            placeholder="+ 한 줄 설명 추가 (선택)"
-                            className={cn(
-                              inlineInput,
-                              "text-sm text-muted-foreground",
-                            )}
-                          />
-                        </div>
-                        <div className="flex shrink-0 items-start gap-0.5">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-8"
-                            aria-label={`${label} 위로 이동`}
-                            disabled={entryIndex === 0}
-                            onClick={() => moveEntry(entry.id, -1)}
-                          >
-                            <ArrowUp aria-hidden="true" className="size-4" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-8"
-                            aria-label={`${label} 아래로 이동`}
-                            disabled={entryIndex === items.length - 1}
-                            onClick={() => moveEntry(entry.id, 1)}
-                          >
-                            <ArrowDown aria-hidden="true" className="size-4" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-8"
-                            aria-label={`${label} 선택 해제`}
-                            onClick={() =>
-                              update(
-                                selections.filter(
-                                  (item) => item.id !== entry.id,
-                                ),
-                              )
-                            }
-                          >
-                            <X aria-hidden="true" className="size-4" />
-                          </Button>
-                        </div>
-                      </li>
-                    );
-                  }),
-                )}
-              </ul>
-              <RepositoryIssues
-                username={data.username}
-                repository={group.repository}
-                issues={source.issues.items.filter(
-                  (item) =>
-                    item.repository.toLowerCase() ===
-                    group.repository.toLowerCase(),
-                )}
-                selected={selections.map((item) => item.id)}
-                full={selectedIssues >= PORTFOLIO_ISSUE_LIMIT}
-                unavailable={data.issues.coverage.status === "unavailable"}
-                onToggle={toggle}
-                onAdd={addIssue}
-              />
+                          <div className="flex shrink-0 items-start gap-0.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8"
+                              aria-label={`${label} 위로 이동`}
+                              disabled={entryIndex === 0}
+                              onClick={() => moveEntry(entry.id, -1)}
+                            >
+                              <ArrowUp aria-hidden="true" className="size-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8"
+                              aria-label={`${label} 아래로 이동`}
+                              disabled={entryIndex === items.length - 1}
+                              onClick={() => moveEntry(entry.id, 1)}
+                            >
+                              <ArrowDown
+                                aria-hidden="true"
+                                className="size-4"
+                              />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8"
+                              aria-label={`${label} 선택 해제`}
+                              onClick={() =>
+                                update(
+                                  selections.filter(
+                                    (item) => item.id !== entry.id,
+                                  ),
+                                )
+                              }
+                            >
+                              <X aria-hidden="true" className="size-4" />
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    }),
+                  )}
+                </ul>
+                <RepositoryIssues
+                  username={data.username}
+                  repository={group.repository}
+                  issues={source.issues.items.filter(
+                    (item) =>
+                      item.repository.toLowerCase() ===
+                      group.repository.toLowerCase(),
+                  )}
+                  selected={selections.map((item) => item.id)}
+                  full={selectedIssues >= PORTFOLIO_ISSUE_LIMIT}
+                  unavailable={data.issues.coverage.status === "unavailable"}
+                  onToggle={toggle}
+                  onAdd={addIssue}
+                />
+              </div>
             </section>
           ))}
         </section>
