@@ -80,21 +80,28 @@ function createPairGitHub(pulls, { routes, ...options } = {}) {
       public: issues,
       private: issues,
       "commit-search": (call) => {
-        const address = /"([^"]+@[^"]+)"/.exec(call.q)?.[1].toLowerCase();
+        const addresses = [...call.q.matchAll(/"([^"]+@[^"]+)"/g)].map(
+          ([, address]) => address.toLowerCase(),
+        );
         return page(
           all
             .filter(
               ({ pull: p, authors: [author, ...others] }) =>
                 p.searchable &&
-                p.visibility === side(call.q) &&
-                (address
-                  ? others.some((o) => o.email.toLowerCase().includes(address))
+                (addresses.length
+                  ? others.some((o) =>
+                      addresses.some((a) => o.email.toLowerCase().includes(a)),
+                    )
                   : author.userId === 42 && others.length),
             )
-            .map(({ id, sha }) => ({
+            .map(({ id, sha, pull: p }) => ({
               node_id: id,
               sha,
-              repository: { name: "repo", owner: { login: "owner-sentinel" } },
+              repository: {
+                name: "repo",
+                private: p.visibility === "private",
+                owner: { login: "owner-sentinel" },
+              },
               commit: { message: "message-sentinel" },
             })),
           call,
@@ -359,6 +366,39 @@ test("what was confirmed is kept when another lookup fails", async () => {
     },
   });
   assert.equal(unreadable.result.sources.public.status, "incomplete");
+});
+
+test("one lookup sends few searches, one at a time, since GitHub refuses bursts", async () => {
+  const user = { id: 42, login: "KiimyJun", email: "me@example.com" };
+  let running = 0;
+  let most = 0;
+  const slow = (handler) => async (call) => {
+    most = Math.max(most, ++running);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    running--;
+    return handler(call);
+  };
+  const none = () =>
+    json({ total_count: 0, incomplete_results: false, items: [] });
+  const { github, result } = await request([], {
+    user,
+    routes: {
+      public: slow(none),
+      private: slow(none),
+      "commit-search": slow(none),
+    },
+  });
+  assert.equal(most, 1);
+  assert.equal(result.partial, false);
+  assert.equal(github.named("public").length, 1);
+  assert.equal(github.named("private").length, 1);
+  assert.deepEqual(
+    github.named("commit-search").map(({ q }) => q),
+    [
+      '"KiimyJun@users.noreply.github.com" OR "me@example.com"',
+      'author:KiimyJun "co-authored-by"',
+    ],
+  );
 });
 
 test("a rate limit stops the remaining requests", async () => {

@@ -23,7 +23,7 @@ import {
 import { openSession, type Session } from "@/lib/server/auth/session";
 import { createUserClient } from "@/lib/server/auth/user-client";
 import {
-  countCoAuthoredPulls,
+  createCoAuthoredCounter,
   type GitHubAccount,
   type Visibility,
 } from "@/lib/server/github/co-authored-pulls";
@@ -38,8 +38,7 @@ type PrivateAccess =
 type Counter = (
   octokit: Octokit,
   user: GitHubAccount,
-  visibility: Visibility,
-) => Promise<SourceCount>;
+) => (visibility: Visibility) => Promise<SourceCount>;
 
 function unavailable(error: GitHubApiError): Unavailable {
   if (error.code === "SESSION_EXPIRED") throw error;
@@ -84,57 +83,57 @@ async function loadPrivateAccess(octokit: Octokit): Promise<PrivateAccess> {
 }
 
 /** Uses only the total, so nothing about the matching PRs is kept. */
-const countMergedPullRequests: Counter = async (
-  octokit,
-  { login },
-  visibility,
-) => {
-  const { data, headers: received } =
-    await octokit.rest.search.issuesAndPullRequests({
-      q: `author:${login} is:pr is:merged is:${visibility}`,
-      per_page: 1,
-      headers,
-    });
-  if (!Number.isSafeInteger(data.total_count) || data.total_count < 0)
-    throw new GitHubApiError("GITHUB_UNAVAILABLE");
-  // Organizations that require SSO are skipped until the user signs in there.
-  const skipped = String(received["x-github-sso"] ?? "").startsWith(
-    "partial-results",
-  );
-  return {
-    status: data.incomplete_results || skipped ? "incomplete" : "complete",
-    count: data.total_count,
+const countMergedPullRequests: Counter =
+  (octokit, { login }) =>
+  async (visibility) => {
+    const { data, headers: received } =
+      await octokit.rest.search.issuesAndPullRequests({
+        q: `author:${login} is:pr is:merged is:${visibility}`,
+        per_page: 1,
+        headers,
+      });
+    if (!Number.isSafeInteger(data.total_count) || data.total_count < 0)
+      throw new GitHubApiError("GITHUB_UNAVAILABLE");
+    // Organizations that require SSO are skipped until the user signs in there.
+    const skipped = String(received["x-github-sso"] ?? "").startsWith(
+      "partial-results",
+    );
+    return {
+      status: data.incomplete_results || skipped ? "incomplete" : "complete",
+      count: data.total_count,
+    };
   };
-};
 
+/** `error` is set when neither side could be counted. */
 async function countSources(
-  count: Counter,
-  octokit: Octokit,
-  user: GitHubAccount,
+  count: ReturnType<Counter>,
   privateAccess: PrivateAccess,
-): Promise<AchievementResult["sources"]> {
+): Promise<{
+  sources: AchievementResult["sources"];
+  error: GitHubApiError | null;
+}> {
   const [publicPrs, privatePrs] = await Promise.allSettled([
-    count(octokit, user, "public"),
-    privateAccess.status === "available"
-      ? count(octokit, user, "private")
-      : privateAccess,
+    count("public"),
+    privateAccess.status === "available" ? count("private") : privateAccess,
   ]);
   const read = (result: PromiseSettledResult<SourceCount>) =>
     result.status === "fulfilled"
       ? result.value
       : unavailable(mapUserError(result.reason));
   const sources = { public: read(publicPrs), private: read(privatePrs) };
-  if (
-    publicPrs.status === "rejected" &&
-    sources.private.status === "unavailable"
-  )
-    throw mapUserError(publicPrs.reason);
-  return sources;
+  return {
+    sources,
+    error:
+      publicPrs.status === "rejected" &&
+      sources.private.status === "unavailable"
+        ? mapUserError(publicPrs.reason)
+        : null,
+  };
 }
 
 const counters: Record<AchievementId, Counter> = {
   "pull-shark": countMergedPullRequests,
-  "pair-extraordinaire": countCoAuthoredPulls,
+  "pair-extraordinaire": createCoAuthoredCounter,
 };
 
 async function loadAchievement(
@@ -154,10 +153,12 @@ async function loadAchievement(
   ]);
   if (user.id !== session.userId) throw new GitHubApiError("SESSION_EXPIRED");
 
-  const [sources, badge] = await Promise.all([
-    countSources(counters[id], octokit, user, privateAccess),
+  const [{ sources, error }, badge] = await Promise.all([
+    countSources(counters[id](octokit, user), privateAccess),
     readPublicBadge(user, id, fetcher),
   ]);
+  // The badge alone still tells the tier and the least that it takes.
+  if (error && badge.status !== "earned") throw error;
   const definition: AchievementDefinition = ACHIEVEMENTS[id];
   const both = [sources.public, sources.private];
   const progress = achievementProgress(
