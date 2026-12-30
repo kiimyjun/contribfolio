@@ -222,12 +222,7 @@ export function AchievementPanel({
   return (
     <Panel>
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 className={title}>
-          Achievement Progress
-          <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 text-xs">
-            Estimated
-          </span>
-        </h2>
+        <h2 className={title}>Achievement Progress</h2>
         <button
           type="button"
           aria-label="진행률 다시 조회"
