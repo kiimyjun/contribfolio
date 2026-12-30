@@ -20,8 +20,8 @@ const features: {
   },
   {
     icon: RefreshCw,
-    title: "매일 자동 갱신",
-    body: "GitHub Actions를 한 번 설정하면 카드 이미지가 내 저장소에서 매일 갱신돼요.",
+    title: "자동 갱신",
+    body: "Markdown을 한 번 붙여 넣으면 PR 병합과 Issue 상태가 카드에 알아서 반영돼요.",
   },
 ];
 

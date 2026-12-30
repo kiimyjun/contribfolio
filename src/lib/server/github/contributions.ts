@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import type { ContributionKind } from "@/lib/github/contributions";
+import type { PortfolioData } from "@/lib/github/portfolio";
 import { getGitHubClient } from "@/lib/server/github/client";
 import {
   buildContributionSnapshot,
@@ -34,4 +35,18 @@ export async function getPublicPortfolio(username: string) {
     throw new GitHubApiError(error.code, error.retryAfterSeconds);
   }
   return snapshot;
+}
+
+/**
+ * History behind a README card. Cards without issues skip the issue search, so
+ * a frequently viewed README does not use up the search quota.
+ */
+export async function getPublicCardSource(
+  username: string,
+  { issues }: { issues: boolean },
+): Promise<PortfolioData> {
+  if (issues) return getPublicPortfolio(username);
+  await getPublicGitHubProfile(username);
+  const prs = await getCachedCategory(username, "pr");
+  return { username, prs, issues: { ...prs, items: [] } };
 }

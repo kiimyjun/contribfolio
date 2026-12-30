@@ -1,4 +1,9 @@
-import { publicSiteOrigin } from "@/lib/github/readme-config";
+import {
+  encodeReadmeConfig,
+  publicSiteOrigin,
+  README_IMAGE_URL_LIMIT,
+  type ReadmeConfig,
+} from "@/lib/github/readme-config";
 import {
   contributionOcticon,
   contributionTone,
@@ -6,7 +11,10 @@ import {
   type ContributionTone,
 } from "@/lib/github/octicons";
 import {
+  parseContributionId,
+  PORTFOLIO_DEFAULT_HEADING,
   repositoryName,
+  type PortfolioSelection,
   type ReadmeDocument,
   type ReadmeEntry,
   type ReadmeGroup,
@@ -545,6 +553,70 @@ export function cardImageUrl(
 
 function markdownText(value: string) {
   return escapeXml(value).replace(/[\\`*_[\]{}()!|#~]/g, "\\$&");
+}
+
+export type ReadmeLayout = "linked" | "overview";
+
+function cardAddress(
+  origin: string,
+  username: string,
+  query: string,
+  config: ReadmeConfig,
+  subject: string,
+  advice: string,
+) {
+  const url = `${origin}/api/github/users/${username}/card?${query}&config=${encodeReadmeConfig(config, Infinity)}`;
+  if (url.length > README_IMAGE_URL_LIMIT)
+    throw new Error(
+      `${subject} 주소가 ${url.length.toLocaleString("en-US")}자로 GitHub에서 표시할 수 있는 ${README_IMAGE_URL_LIMIT.toLocaleString("en-US")}자를 넘었어요. ${advice}`,
+    );
+  return url;
+}
+
+/**
+ * Markdown to paste into a README: one line for the whole portfolio, or one
+ * clickable line per repository. The images are drawn by the card API.
+ */
+export function renderCardMarkdown(
+  document: ReadmeDocument,
+  selections: PortfolioSelection[],
+  siteUrl: string,
+  layout: ReadmeLayout,
+) {
+  const origin = publicSiteOrigin(siteUrl);
+  if (!origin)
+    throw new Error(
+      "공개 HTTPS 배포 주소가 없어 Markdown을 만들 수 없어요. NEXT_PUBLIC_SITE_URL 설정을 확인해주세요.",
+    );
+  if (layout === "overview")
+    return `![Contributions](${cardAddress(
+      origin,
+      document.username,
+      "part=overview",
+      { heading: document.heading, selections },
+      "전체 이미지",
+      "직접 바꾼 제목과 설명을 줄이거나 저장소별 카드를 선택해주세요.",
+    )})\n`;
+  return document.groups
+    .map((group) => {
+      const url = cardAddress(
+        origin,
+        document.username,
+        `part=grouped&repository=${group.repository}`,
+        {
+          heading: PORTFOLIO_DEFAULT_HEADING,
+          selections: selections.filter(
+            (item) =>
+              parseContributionId(item.id).repository ===
+              group.repository.toLowerCase(),
+          ),
+        },
+        `${group.name} 카드`,
+        "이 저장소에서 직접 바꾼 제목과 설명을 줄여주세요.",
+      );
+      return `[![${markdownText(group.name)}](${url})](${repositoryContributionsUrl(group.repository, document.username)})\n`;
+    })
+    .join("\n");
 }
 
 export function renderReadmeMarkdown(

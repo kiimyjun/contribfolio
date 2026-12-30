@@ -7,8 +7,8 @@ import {
   README_OVERVIEW_WIDTH,
   readmeSvgHeight,
   renderReadmeSvg,
+  type ReadmeLayout,
 } from "@/lib/github/readme-renderer";
-import type { ReadmeLayout } from "@/lib/github/readme-action";
 import { cn } from "@/lib/utils";
 
 function svgSource(svg: string) {
@@ -18,7 +18,7 @@ function svgSource(svg: string) {
 /** Renders the README roughly as GitHub shows it, in GitHub's light or dark theme. */
 export function ReadmePreview({
   document,
-  layout = "linked",
+  layout = "overview",
   scheme = "light",
 }: {
   document: ReadmeDocument;
@@ -47,7 +47,7 @@ export function ReadmePreview({
         <BookOpen aria-hidden="true" className="size-3.5 opacity-70" />
         README.md
       </div>
-      <div className="p-4 text-sm leading-6 sm:p-8">
+      <div className="p-4 sm:p-8">
         {layout === "overview" ? (
           <Image
             src={svgSource(renderReadmeSvg(document, scheme))}
@@ -58,15 +58,7 @@ export function ReadmePreview({
             className="h-auto w-full"
           />
         ) : (
-          <>
-            <h2
-              className={cn(
-                "border-b pb-2 text-2xl leading-tight font-semibold break-words",
-                line,
-              )}
-            >
-              {document.heading}
-            </h2>
+          <div className="space-y-4">
             {cards.map((card) => (
               <a
                 key={card.key}
@@ -74,7 +66,7 @@ export function ReadmePreview({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`${card.name}에 올린 PR 목록 열기`}
-                className="mt-4 block rounded-xl transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0969da]"
+                className="block rounded-xl transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0969da]"
               >
                 <Image
                   src={svgSource(card.svg)}
@@ -86,7 +78,7 @@ export function ReadmePreview({
                 />
               </a>
             ))}
-          </>
+          </div>
         )}
       </div>
     </div>

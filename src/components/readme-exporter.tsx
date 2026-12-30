@@ -35,9 +35,11 @@ import {
 import type { ContributionItem } from "@/lib/github/contributions";
 import {
   createReadmeDocument,
+  omitDefaultTitles,
   parseContributionId,
   parsePublicIssueUrl,
   pruneIssueSelections,
+  PORTFOLIO_DEFAULT_HEADING,
   PORTFOLIO_DESCRIPTION_LIMIT,
   PORTFOLIO_ISSUE_LIMIT,
   PORTFOLIO_SELECTION_LIMIT,
@@ -48,12 +50,9 @@ import {
   type PortfolioSelection,
 } from "@/lib/github/portfolio";
 import {
-  DEFAULT_ACTION_REF,
-  ACTION_WORKFLOW_PATH,
-  renderActionWorkflow,
-  renderActionReadme,
+  renderCardMarkdown,
   type ReadmeLayout,
-} from "@/lib/github/readme-action";
+} from "@/lib/github/readme-renderer";
 import { cn } from "@/lib/utils";
 
 const inputStyle =
@@ -61,7 +60,7 @@ const inputStyle =
 const inlineInput =
   "w-full rounded-md border border-transparent bg-transparent px-2 py-1 -mx-2 outline-none transition-colors placeholder:text-muted-foreground hover:border-border focus-visible:border-ring focus-visible:bg-background";
 
-type PortfolioResource = { portfolio: PortfolioData; actionRef: string };
+type PortfolioResource = { portfolio: PortfolioData; siteUrl: string };
 
 const PORTFOLIO: ResourceSpec<PortfolioResource> = {
   timeoutMs: 25_000,
@@ -70,10 +69,10 @@ const PORTFOLIO: ResourceSpec<PortfolioResource> = {
     payload && typeof payload === "object" && "portfolio" in payload
       ? {
           portfolio: payload.portfolio as PortfolioData,
-          actionRef:
-            ("actionRef" in payload && typeof payload.actionRef === "string"
-              ? payload.actionRef
-              : "") || DEFAULT_ACTION_REF,
+          siteUrl:
+            "siteUrl" in payload && typeof payload.siteUrl === "string"
+              ? payload.siteUrl
+              : "",
         }
       : undefined,
 };
@@ -91,7 +90,7 @@ const STEPS = [
   { id: "select", label: "기여 선택" },
   { id: "edit", label: "내용 편집" },
   { id: "preview", label: "미리보기" },
-  { id: "install", label: "설치하기" },
+  { id: "copy", label: "Markdown 복사" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
 
@@ -107,7 +106,7 @@ export function ReadmeExporter({ username }: { username: string }) {
     return (
       <PortfolioEditor
         data={resource.data.portfolio}
-        actionRef={resource.data.actionRef}
+        siteUrl={resource.data.siteUrl}
       />
     );
   if (resource.error)
@@ -186,22 +185,22 @@ function StepHeading({ title, body }: { title: string; body: string }) {
 
 function PortfolioEditor({
   data,
-  actionRef,
+  siteUrl,
 }: {
   data: PortfolioData;
-  actionRef: string;
+  siteUrl: string;
 }) {
   const prefix = useId();
   const top = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<StepId>("select");
   const [selections, setSelections] = useState<PortfolioSelection[]>([]);
   const [extraIssues, setExtraIssues] = useState<ContributionItem[]>([]);
-  const [heading, setHeading] = useState("Open Source Contributions");
+  const [heading, setHeading] = useState(PORTFOLIO_DEFAULT_HEADING);
   const [search, setSearch] = useState("");
   const [mergedOnly, setMergedOnly] = useState(() =>
     data.prs.items.some((item) => item.merged === true),
   );
-  const [layout, setLayout] = useState<ReadmeLayout>("linked");
+  const [layout, setLayout] = useState<ReadmeLayout>("overview");
   const [scheme, setScheme] = useState<"light" | "dark">("dark");
   const source = {
     ...data,
@@ -234,15 +233,21 @@ function PortfolioEditor({
     ...new Set(candidates.map((item) => item.repository.toLowerCase())),
   ];
   let code = "";
-  let workflow = "";
   let codeError = "";
   if (readme) {
     try {
-      code = renderActionReadme(readme, layout);
-      workflow = renderActionWorkflow(readme, actionRef);
+      code = renderCardMarkdown(
+        readme,
+        omitDefaultTitles(selections, [
+          ...source.prs.items,
+          ...source.issues.items,
+        ]),
+        siteUrl,
+        layout,
+      );
     } catch (error) {
       codeError =
-        error instanceof Error ? error.message : "공유 코드를 만들지 못했어요.";
+        error instanceof Error ? error.message : "Markdown을 만들지 못했어요.";
     }
   }
   const stepIndex = STEPS.findIndex((item) => item.id === step);
@@ -514,7 +519,12 @@ function PortfolioEditor({
             htmlFor={`${prefix}-heading`}
             className="block space-y-2 text-sm font-medium"
           >
-            <span>포트폴리오 제목</span>
+            <span>
+              포트폴리오 제목{" "}
+              <span className="font-normal text-muted-foreground">
+                · 전체 이미지 한 장에 표시돼요
+              </span>
+            </span>
             <input
               id={`${prefix}-heading`}
               value={heading}
@@ -695,8 +705,8 @@ function PortfolioEditor({
               value={layout}
               onChange={setLayout}
               options={[
-                { value: "linked", label: "저장소별 카드" },
                 { value: "overview", label: "전체 이미지 한 장" },
+                { value: "linked", label: "저장소별 카드" },
               ]}
             />
             <Segmented
@@ -718,92 +728,64 @@ function PortfolioEditor({
         </section>
       )}
 
-      {step === "install" && readme && (
-        <section aria-label="GitHub Actions 설치" className="space-y-4">
+      {step === "copy" && readme && (
+        <section aria-label="Markdown 복사" className="space-y-4">
           <StepHeading
-            title="프로필 저장소에 한 번만 설정해요"
-            body="GitHub가 자동으로 발급하는 토큰을 쓰므로 개인 토큰을 입력할 필요 없어요."
+            title={
+              codeError
+                ? "아직 Markdown을 만들 수 없어요"
+                : "복사해서 README에 붙여 넣으면 끝이에요"
+            }
+            body={
+              codeError
+                ? "아래 안내를 확인하면 다시 만들 수 있어요."
+                : layout === "linked"
+                  ? "저장소마다 한 줄이에요. 원하는 줄만 골라 넣어도 돼요."
+                  : "이 한 줄이면 전체 카드가 표시돼요."
+            }
           />
-          {codeError && (
-            <p role="alert" className="text-sm text-destructive">
+          {codeError ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm leading-6"
+            >
               {codeError}
             </p>
-          )}
-          <ol className="space-y-6">
-            <li className="relative space-y-3 pl-10">
-              <span className="absolute top-0 left-0 flex size-7 items-center justify-center rounded-full border bg-card text-xs font-semibold">
-                1
-              </span>
-              <p className="pt-0.5 text-sm leading-6">
-                <a
-                  href={`https://github.com/${data.username}/${data.username}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium underline underline-offset-4"
-                >
-                  {data.username}/{data.username}
-                </a>{" "}
-                저장소에{" "}
-                <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">
-                  {ACTION_WORKFLOW_PATH}
-                </code>{" "}
-                파일을 만들고 아래 코드를 붙여 넣으세요.
-              </p>
-              <CopyCodeBlock
-                id={`${prefix}-workflow`}
-                label="GitHub Actions YAML 코드"
-                filename={ACTION_WORKFLOW_PATH}
-                buttonLabel="Actions 코드 복사"
-                value={workflow}
-                rows={10}
-              />
-            </li>
-            <li className="relative space-y-3 pl-10">
-              <span className="absolute top-0 left-0 flex size-7 items-center justify-center rounded-full border bg-card text-xs font-semibold">
-                2
-              </span>
-              <p className="pt-0.5 text-sm leading-6">
-                <a
-                  href={`https://github.com/${data.username}/${data.username}/actions`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium underline underline-offset-4"
-                >
-                  Actions
-                </a>
-                에서 <strong>Update contribfolio cards → Run workflow</strong>를
-                한 번 실행하세요. 이후에는 매일 자동으로 카드 이미지를 만들어{" "}
-                <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">
-                  profile-contribfolio/
-                </code>
-                에 저장해요.
-              </p>
-            </li>
-            <li className="relative space-y-3 pl-10">
-              <span className="absolute top-0 left-0 flex size-7 items-center justify-center rounded-full border bg-card text-xs font-semibold">
-                3
-              </span>
-              <p className="pt-0.5 text-sm leading-6">
-                첫 실행이 끝나면 아래 코드를{" "}
-                <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">
-                  README.md
-                </code>
-                에 붙여 넣으세요. 코드 블록으로 감싸지 말고 그대로 넣어야 카드가
-                보여요.
-              </p>
+          ) : (
+            <>
               <CopyCodeBlock
                 id={`${prefix}-code`}
                 label="README Markdown 코드"
                 filename="README.md"
-                buttonLabel="README 코드 복사"
+                buttonLabel="Markdown 복사"
                 value={code}
-                rows={layout === "overview" ? 2 : 9}
+                rows={layout === "overview" ? 5 : 9}
               />
-              <p className="text-xs leading-5 text-muted-foreground">
-                표시할 기여나 설명을 바꾸면 Actions YAML도 새 코드로 교체하세요.
-              </p>
-            </li>
-          </ol>
+              <ul className="list-disc space-y-1 pl-5 text-xs leading-5 text-muted-foreground">
+                <li>
+                  프로필에 표시하려면{" "}
+                  <a
+                    href={`https://github.com/${data.username}/${data.username}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-foreground underline underline-offset-4"
+                  >
+                    {data.username}/{data.username}
+                  </a>{" "}
+                  저장소의 README.md에 붙여 넣으세요. 코드 블록으로 감싸지
+                  않아야 카드가 보여요.
+                </li>
+                <li>
+                  PR 병합과 Issue 상태는 자동으로 반영돼요. GitHub 이미지 캐시
+                  때문에 몇 분 걸릴 수 있어요.
+                </li>
+                <li>
+                  표시할 기여나 제목·설명을 바꾸면 Markdown을 다시 복사해
+                  교체하세요.
+                </li>
+              </ul>
+            </>
+          )}
         </section>
       )}
 
@@ -830,9 +812,11 @@ function PortfolioEditor({
             {readme && <ArrowRight aria-hidden="true" className="size-4" />}
           </Button>
         ) : (
-          <span className="text-xs text-muted-foreground">
-            설정을 마치면 GitHub 프로필에서 카드를 확인하세요.
-          </span>
+          !codeError && (
+            <span className="text-xs text-muted-foreground">
+              붙여 넣은 뒤 GitHub에서 카드를 확인하세요.
+            </span>
+          )
         )}
       </div>
     </div>

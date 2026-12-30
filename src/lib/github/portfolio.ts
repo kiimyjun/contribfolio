@@ -9,6 +9,7 @@ export const PORTFOLIO_SELECTION_LIMIT = 6;
 export const PORTFOLIO_ISSUE_LIMIT = 6;
 export const PORTFOLIO_TITLE_LIMIT = 120;
 export const PORTFOLIO_DESCRIPTION_LIMIT = 140;
+export const PORTFOLIO_DEFAULT_HEADING = "Open Source Contributions";
 export const REPOSITORY_PATTERN =
   /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?\/[a-z\d_.-]{1,100}$/i;
 
@@ -164,7 +165,7 @@ export function createReadmeDocument(
       [item.kind === "pr" ? "prs" : "issues"].push(item);
   return {
     username,
-    heading: singleLine(heading, 48) || "Open Source Contributions",
+    heading: singleLine(heading, 48) || PORTFOLIO_DEFAULT_HEADING,
     entries,
     groups: [...groups.values()],
   };
@@ -176,6 +177,22 @@ export function selectionFor(item: ContributionItem): PortfolioSelection {
     title: singleLine(item.title, PORTFOLIO_TITLE_LIMIT),
     description: "",
   };
+}
+
+/** Blanks titles left as they are on GitHub: the server reads those itself. */
+export function omitDefaultTitles(
+  selections: PortfolioSelection[],
+  source: ContributionItem[],
+): PortfolioSelection[] {
+  const titles = new Map(
+    source.map((item) => [item.id.toLowerCase(), selectionFor(item).title]),
+  );
+  return selections.map((item) =>
+    singleLine(item.title, PORTFOLIO_TITLE_LIMIT) ===
+    titles.get(item.id.toLowerCase())
+      ? { ...item, title: "" }
+      : item,
+  );
 }
 
 export function parsePublicIssueUrl(value: string) {
@@ -195,7 +212,9 @@ export function parsePublicIssueUrl(value: string) {
   return { repository: match[1].toLowerCase(), number: Number(match[2]) };
 }
 
-export function pruneIssueSelections(selections: PortfolioSelection[]) {
+export function pruneIssueSelections<T extends PortfolioSelection>(
+  selections: T[],
+) {
   const repositories = new Set(
     selections
       .filter((item) => parseContributionId(item.id).kind === "pr")
